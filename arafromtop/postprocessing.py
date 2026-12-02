@@ -59,7 +59,7 @@ class Phase4Config:
     min_size_wholeplant: int = 400 # XXX
 
     # Colour classification (swap the function to change the method)
-    color_classifier: callable = ara_col.classify_rgb
+    function_color_classifier: callable = ara_col.classify_rgb
     color_params: dict = field(default_factory=dict)
 
     # Luminescence: cutoff = mode + max(n_sigma*sigma_below, n_sigma*min_sigma_frac*mode);
@@ -225,9 +225,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         min_size_wholeplant=config4.min_size_wholeplant)
         # plt.imshow(labelmask)
         
-    # XXXXXX CONTINUE GOING THROUGH CODE HERE <<<<<<<<<<<<<<<
-        
-    color_res = config4.color_classifier(img_rgb, labelmask > 0, config4.color_params)
+    color_res = config4.function_color_classifier(img_rgb, labelmask > 0, config4.color_params)
 
     # Luminescence (if an ES image is available)
     lum_res, lum_disp = None, None
@@ -287,7 +285,7 @@ def save_config(config4, path_json):
     cfg_dict = asdict(config4)
 
     # replace function by its name
-    cfg_dict["color_classifier"] = config4.color_classifier.__name__
+    cfg_dict["function_color_classifier"] = config4.function_color_classifier.__name__
 
     # save it as JSON
     with open(path_json, "w") as f:
