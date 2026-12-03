@@ -189,9 +189,10 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, color_
         ax.set_title(f"green {plant_row['green_area_px']} px, yellow {plant_row['yellow_area_px']} px, "
                      f"unclassified {plant_row['unclassified_area_px']} px")
         features, cutoffs = color_res["debug"]["features"], color_res["debug"]["cutoffs"]
-        for ax_idx, name, xlim in [(1, "rg_ratio", (0, 2)), (2, "chroma", (0, 1))]:
+        for ax_idx, name, xlabel, xlim in [(1, "hue", "hue (deg)", (0, 180)),
+                                           (2, "saturation", "saturation", (0, 1))]:
             ax = fig.add_subplot(gs_bl[ax_idx])
-            hist_with_cutoffs(ax, features[name][sl][plant_mask[sl]], cutoffs[name], name,
+            hist_with_cutoffs(ax, features[name][sl][plant_mask[sl]], cutoffs[name], xlabel,
                               xlim=xlim)
 
         # Bottom right: ES intensity in the expanded ROI, cutoff, spot medians, stats

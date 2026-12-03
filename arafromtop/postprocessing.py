@@ -59,7 +59,7 @@ class Phase4Config:
     min_size_wholeplant: int = 400 # XXX
 
     # Colour classification (swap the function to change the method)
-    function_color_classifier: callable = ara_col.classify_rgb
+    function_color_classifier: callable = ara_col.classify_hsv
     color_params: dict = field(default_factory=dict)
 
     # Luminescence: cutoff = mode + max(n_sigma*sigma_below, n_sigma*min_sigma_frac*mode);

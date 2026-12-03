@@ -12,22 +12,24 @@ Swap the classifier via the config without changing anything else.
 # %% Libraries
 
 import numpy as np
-
-from scipy.ndimage import binary_closing, binary_opening
+import scipy.ndimage as ndi
+import skimage as sk
 
 ################################################################################
 # %% Default parameters
 
-# Converted from the old Digital_phenotyper HSV settings (OpenCV units):
-# YELLOW H 26-35, S >= 85, V >= 25; GREEN H 36-70, S >= 50, V >= 25.
-# For G >= R, hue = 120 deg - 60 deg * rg_ratio, so the yellow/green border at
-# H ~71 deg is rg_ratio ~0.82, and the yellow/orange border at 52 deg is ~1.15.
-PARAMS_RGB_DEFAULT = {
-    "yellow_rg_ratio": (0.82, 1.15),
-    "yellow_min_chroma": 0.33,
-    "green_max_rg_ratio": 0.82,
-    "green_min_chroma": 0.20,
-    "min_brightness": 25,
+# Taken from the old Digital_phenotyper HSV settings 
+# (OpenCV units: H 0-180, S/V 0-255)
+# YELLOW H 26-35, S >= 85, V >= 25; 
+# GREEN H 36-70, S >= 50, V >= 25. (but S >= 85 used due to bug)
+#
+# Here, hue is in degrees (OpenCV H x 2); ranges are [low, high), 
+PARAMS_HSV_DEFAULT = {
+    "yellow_hue_range": (52, 72),   # hue (deg) counted as yellow, [low, high)
+    "green_hue_range": (72, 142),   # hue (deg) counted as green, [low, high)
+    "yellow_min_saturation": 0.33,  # minimal saturation (0-1) for yellow
+    "green_min_saturation": 0.33,   # minimal saturation (0-1) for green
+    "min_value": 25,                # minimal brightness, max(R, G, B) (0-255)
     # Side of the square used to open/close the yellow mask (0 = off). The old
     # tool used 10, but on a blurred image; on unblurred pixels 10 removes ~all
     # yellow, 3 only removes isolated pixels.
@@ -35,52 +37,62 @@ PARAMS_RGB_DEFAULT = {
 }
 
 ################################################################################
-# %% RGB-based classifier
+# %% HSV-based classifier
 
 
-def rgb_features(img_rgb, plant_mask):
-    """Compute rg_ratio, chroma and brightness for the plant pixels (NaN elsewhere)."""
+def hsv_features(img_rgb, plant_mask):
+    """Compute HSV hue (deg), saturation (0-1) and value (0-255) for plant pixels (NaN elsewhere).
 
-    # Channels as float, restricted to plant pixels
-    R, G, B = [img_rgb[..., i].astype(np.float32) for i in range(3)]
-    cmax = np.maximum(np.maximum(R, G), B)
-    cmin = np.minimum(np.minimum(R, G), B)
+    Only the plant pixels are converted (as an N x 3 array), which saves memory on
+    the full-size image.
+    """
 
-    # rg_ratio = (R-B)/(G-B): ~0 pure green, ~1 pure yellow; undefined (inf)
-    # when G <= B (blue-ish or grey pixels, neither green nor yellow)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        rg_ratio = np.where(G > B, (R - B) / (G - B), np.inf)
-        chroma = np.where(cmax > 0, (cmax - cmin) / cmax, 0)
+    # Convert plant pixels to HSV (skimage: all channels 0-1)
+    pixels_hsv = sk.color.rgb2hsv(img_rgb[..., :3][plant_mask])
+    # plt.hist(pixels_hsv[:, 0] * 360, bins=180)  # debug
 
-    # Blank out non-plant pixels
-    features = {"rg_ratio": rg_ratio, "chroma": chroma, "brightness": cmax}
-    for name in features:
-        features[name] = np.where(plant_mask, features[name], np.nan).astype(np.float32)
+    # Place them back into full-size images, NaN outside the plant
+    features = {}
+    for idx, (name, scale) in enumerate([("hue", 360), ("saturation", 1), ("value", 255)]):
+        feature = np.full(plant_mask.shape, np.nan, dtype=np.float32)
+        feature[plant_mask] = pixels_hsv[:, idx] * scale
+        features[name] = feature
+
     return features
 
 
-def classify_rgb(img_rgb, plant_mask, params=None):
-    """Split plant pixels into green / yellow using RGB-derived cutoffs."""
-    p = {**PARAMS_RGB_DEFAULT, **(params or {})}
-    f = rgb_features(img_rgb, plant_mask)
+def classify_hsv(img_rgb, plant_mask, params=None):
+    """Split plant pixels into green / yellow using hue, saturation and value cutoffs."""
+
+    # Parameters (defaults overridden by params) and features
+    p = {**PARAMS_HSV_DEFAULT, **(params or {})}
+    features = hsv_features(img_rgb, plant_mask)
+    hue = features["hue"]
 
     # Raw rules (comparisons with NaN are False, so non-plant pixels drop out)
-    bright_enough = f["brightness"] >= p["min_brightness"]
-    yellow = (bright_enough & (f["chroma"] >= p["yellow_min_chroma"])
-              & (f["rg_ratio"] >= p["yellow_rg_ratio"][0])
-              & (f["rg_ratio"] <= p["yellow_rg_ratio"][1]))
-    green = (bright_enough & (f["chroma"] >= p["green_min_chroma"])
-             & (f["rg_ratio"] < p["green_max_rg_ratio"]))
+    bright_enough = features["value"] >= p["min_value"]
+    yellow = (bright_enough
+              & (features["saturation"] >= p["yellow_min_saturation"])
+              & (hue >= p["yellow_hue_range"][0]) & (hue < p["yellow_hue_range"][1]))
+    green = (bright_enough
+             & (features["saturation"] >= p["green_min_saturation"])
+             & (hue >= p["green_hue_range"][0]) & (hue < p["green_hue_range"][1]))
 
-    # Smooth the yellow mask (open, then close) as in the old tool, stay within
-    # the plant, and keep green and yellow disjoint
+    # Smooth the yellow mask (open, then close) as in the old tool, stay within the plant
     if p["morph_size"] > 0:
         footprint = np.ones((p["morph_size"], p["morph_size"]), dtype=bool)
-        yellow = binary_closing(binary_opening(yellow, footprint), footprint) & plant_mask
+        yellow_opened = ndi.binary_opening(yellow, structure=footprint)
+        yellow = ndi.binary_closing(yellow_opened, structure=footprint) & plant_mask
+
+    # Keep green and yellow disjoint
     green = green & ~yellow
 
-    cutoffs = {"rg_ratio": [p["green_max_rg_ratio"], *p["yellow_rg_ratio"]],
-               "chroma": [p["green_min_chroma"], p["yellow_min_chroma"]],
-               "brightness": [p["min_brightness"]]}
-    return {"green_mask": green, "yellow_mask": yellow,
-            "debug": {"features": f, "cutoffs": cutoffs}}
+    # Cutoffs for the histograms in the plots
+    cutoffs = {"hue": sorted({*p["yellow_hue_range"], *p["green_hue_range"]}),
+               "saturation": [p["green_min_saturation"], p["yellow_min_saturation"]],
+               "value": [p["min_value"]]}
+
+    result = {"green_mask": green, "yellow_mask": yellow,
+              "debug": {"features": features, "cutoffs": cutoffs}}
+
+    return result
