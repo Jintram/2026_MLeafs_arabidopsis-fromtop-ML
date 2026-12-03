@@ -13,7 +13,7 @@ import json
 import os
 import re
 import traceback
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -58,9 +58,13 @@ class Phase4Config:
     min_size_cluster: int = 600 # XXX
     min_size_wholeplant: int = 400 # XXX
 
-    # Colour classification (swap the function to change the method)
-    function_color_classifier: callable = ara_col.classify_hsv
-    color_params: dict = field(default_factory=dict)
+    # Colour classification (HSV cutoffs, see ara_col.classify_hsv)
+    yellow_hue_range: tuple = (52, 72)  # hue (deg) counted as yellow, [low, high)
+    green_hue_range: tuple = (72, 142)  # hue (deg) counted as green, [low, high)
+    yellow_min_saturation: float = 0.33  # minimal saturation (0-1) for yellow
+    green_min_saturation: float = 0.33  # minimal saturation (0-1) for green
+    min_value: int = 25  # minimal brightness, max(R, G, B) (0-255)
+    morph_size: int = 3  # side of the square to open/close the yellow mask (0 = off)
 
     # Luminescence: cutoff = mode + max(n_sigma*sigma_below, n_sigma*min_sigma_frac*mode);
     # spot sizes in ES px; assign_radius in RGB px
@@ -83,6 +87,12 @@ class Phase4Config:
         """Resolve a path relative to the repo root (absolute paths are kept)."""
         path_resolved = str(path if os.path.isabs(path) else REPO_ROOT / path)
         return path_resolved
+
+    def color_params(self):
+        keys = ["yellow_hue_range", "green_hue_range", "yellow_min_saturation",
+                "green_min_saturation", "min_value", "morph_size"]
+        params = {k: getattr(self, k) for k in keys}
+        return params
 
     def lum_params(self):
         keys = ["n_sigma", "min_sigma_frac", "min_spot_size", "max_spot_size",
@@ -225,7 +235,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         min_size_wholeplant=config4.min_size_wholeplant)
         # plt.imshow(labelmask)
         
-    color_res = config4.function_color_classifier(img_rgb, labelmask > 0, config4.color_params)
+    color_res = ara_col.classify_hsv(img_rgb, labelmask > 0, **config4.color_params())
 
     # Luminescence (if an ES image is available)
     lum_res, lum_disp = None, None
@@ -259,7 +269,8 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         os.makedirs(dir_plants, exist_ok=True)
         for _, plant_row in plants_df[plants_df["plant_present"]].iterrows():
             ara_plot.plot_plant_detail(image_name, plant_row["label"], img_bright, img_rgb,
-                                       labelmask, color_res, lum_res, lum_disp, plant_row,
+                                       labelmask, color_res, config4.color_params(), lum_res,
+                                       lum_disp, plant_row,
                                        os.path.join(dir_plants, f"{plant_row['position']}.pdf"),
                                        dpi=config4.dpi_plant)
 
@@ -279,13 +290,10 @@ def get_list_segfiles(config4):
 
 
 def save_config(config4, path_json):
-    """Save the config used (function names instead of functions) as JSON."""
+    """Save the config used as JSON."""
 
     # convert to dict
     cfg_dict = asdict(config4)
-
-    # replace function by its name
-    cfg_dict["function_color_classifier"] = config4.function_color_classifier.__name__
 
     # save it as JSON
     with open(path_json, "w") as f:
