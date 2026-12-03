@@ -235,7 +235,7 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
         gs_br = gs[1, 1].subgridspec(2, 1, hspace=0.5)
         ax = fig.add_subplot(gs_br[0])
         if lum_res is not None:
-            vals = lum_res["lum_rgb"][roi_mask]
+            vals = lum_res["lum_aligned"][roi_mask]
             ax.hist(vals, bins=np.arange(vals.min(), vals.max() + 2) - 0.5, color="0.4", log=True)
             ax.axvline(lum_res["cutoff"], color="k", linestyle="--", linewidth=0.5)
             medians = lum_res["spots"]["median"][spot_ids - 1] + lum_res["background"] if spot_ids.size else []

@@ -4,8 +4,9 @@
 Background and cutoff are estimated on the raw ES image. The ES image is then
 warped once into the RGB frame (nearest neighbour, so values stay the original
 8-bit values), and spot detection, assignment and statistics are all done there,
-as in the old Digital_phenotyper. Areas are in RGB pixels; since each ES pixel
-covers ~1.75 RGB pixels, `lum_integrated` is divided by that ratio (ES-pixel units).
+as in the old Digital_phenotyper. Areas and sums are over RGB pixels; each ES pixel
+covers ~1.75 RGB pixels, so `lum_integrated` is ~1.75x an ES-native sum (a constant
+factor for a given calibration).
 """
 
 ################################################################################
@@ -107,17 +108,6 @@ def detect_spots(lum, cutoff, min_spot_size=2, max_spot_size=500, exclude_oversi
     return spot_lbl, oversized
 
 
-def expand_plant_rois(labelmask, assign_radius=15):
-    """Grow each plant ROI into background by `assign_radius` RGB px.
-
-    This absorbs the slight misalignment between ES and RGB. Original plant
-    pixels are kept, and gaps between neighbouring plants are split by the
-    nearest plant edge, so neighbours don't overlap.
-    """
-    labelmask_expanded = sk.segmentation.expand_labels(labelmask, distance=assign_radius)
-    return labelmask_expanded
-
-
 def assign_spots_to_plants(spot_lbl, labelmask_expanded):
     """Return an array mapping spot id -> plant label (0 = unassigned).
 
@@ -141,7 +131,7 @@ def assign_spots_to_plants(spot_lbl, labelmask_expanded):
 # %% Statistics
 
 
-def spot_table(lum_sub, spot_lbl):
+def spot_table(lum_aligned_bgcorr, spot_lbl):
     """Per-spot area (px) and median/mean of background-subtracted intensity."""
     n_spots = int(spot_lbl.max())
     idx = np.arange(1, n_spots + 1)
@@ -149,8 +139,8 @@ def spot_table(lum_sub, spot_lbl):
     area_px = np.bincount(spot_lbl.ravel(), minlength=n_spots + 1)[1:]
     if n_spots == 0:
         return {"area_px": area_px, "median": np.array([]), "mean": np.array([])}
-    medians = np.asarray(ndi.median(lum_sub, spot_lbl, idx))
-    means = np.asarray(ndi.mean(lum_sub, spot_lbl, idx))
+    medians = np.asarray(ndi.median(lum_aligned_bgcorr, spot_lbl, idx))
+    means = np.asarray(ndi.mean(lum_aligned_bgcorr, spot_lbl, idx))
     spots = {"area_px": area_px, "median": medians, "mean": means}
     return spots
 
@@ -167,15 +157,11 @@ def plant_lum_stats(lum_res, plant_label, plant_area_px):
     means = spots["mean"][spot_ids - 1]
 
     # Pixel values within the plant's spots, and within its expanded ROI
-    lum_sub = lum_res["lum_sub"]
-    spot_pixels = (lum_sub[np.isin(lum_res["spot_lbl"], spot_ids)] if spot_ids.size
+    lum_aligned_bgcorr = lum_res["lum_aligned_bgcorr"]
+    spot_pixels = (lum_aligned_bgcorr[np.isin(lum_res["spot_lbl"], spot_ids)] if spot_ids.size
                    else np.array([]))
     roi = lum_res["labelmask_expanded"] == plant_label
     has_spots = spot_ids.size > 0
-
-    # Sum over the ROI in ES-pixel units (each ES pixel is repeated over ~1.75 RGB pixels)
-    lum_integrated = (float(lum_sub[roi].sum()) / lum_res["pixel_area_ratio"] if roi.any()
-                      else np.nan)
 
     spot_area = int(areas.sum())
     stats = {
@@ -191,7 +177,7 @@ def plant_lum_stats(lum_res, plant_label, plant_area_px):
         "largest_spot_area_px": int(areas.max()) if has_spots else 0,
         "smallest_spot_area_px": int(areas.min()) if has_spots else 0,
         "lum_max": int(lum_res["lum_aligned"][roi].max()) if roi.any() else np.nan,
-        "lum_integrated": lum_integrated,
+        "lum_integrated": float(lum_aligned_bgcorr[roi].sum()) if roi.any() else np.nan,
     }
     return stats
 
@@ -218,18 +204,20 @@ def analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
 
     # Warp the ES image to match RGB image
     lum_aligned = ara_cal.warp_lum_to_rgb(img_lum, matrix_lum_to_rgb, labelmask.shape,
-                                      cval=background)
-    lum_sub = np.clip(lum_aligned - background, 0, None)
-    pixel_area_ratio = ara_cal.get_pixel_area_ratio(matrix_lum_to_rgb, img_lum.shape)
-        # plt.imshow(lum_sub)
+                                          cval=background)
+    lum_aligned_bgcorr = np.clip(lum_aligned - background, 0, None)
+        # plt.imshow(lum_aligned_bgcorr)
 
     # Create labeled mask for the spots
     spot_lbl, oversized = detect_spots(lum_aligned, cutoff, config4.min_spot_size,
                                        config4.max_spot_size, config4.exclude_oversized)
         # plt.imshow(spot_lbl)
 
-    # Expanded plant ROIs, and spot assignment
-    labelmask_expanded = expand_plant_rois(labelmask, config4.assign_radius)
+    # Expand plant ROIs by assign_radius RGB px to absorb ES/RGB misalignment; plants keep
+    # their pixels, gaps between neighbours are split by nearest edge (no overlap)
+    labelmask_expanded = sk.segmentation.expand_labels(labelmask, distance=config4.assign_radius)
+
+    # Assign each spot to the expanded plant ROI it overlaps most
     spot_to_plant = assign_spots_to_plants(spot_lbl, labelmask_expanded)
 
     # Image-level values
@@ -240,7 +228,6 @@ def analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
         "lum_cutoff": cutoff,
         "lum_global_mean": float(img_lum[img_lum > img_lum.min()].mean()) if (img_lum > img_lum.min()).any() else 0.0,
         "lum_n_saturated_px": int((img_lum >= 255).sum()),
-        "lum_pixel_area_ratio": pixel_area_ratio,
         "n_spots_total": int(spot_lbl.max()),
         "n_spots_unassigned": int((spot_to_plant[1:] == 0).sum()),
         "warning_oversized_spot": oversized,
@@ -248,10 +235,10 @@ def analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
     }
 
     # Collect results (images in the RGB frame)
-    lum_res = {"lum_aligned": lum_aligned, "lum_sub": lum_sub, "background": background,
-               "cutoff": cutoff, "pixel_area_ratio": pixel_area_ratio,
+    lum_res = {"lum_aligned": lum_aligned, "lum_aligned_bgcorr": lum_aligned_bgcorr,
+               "background": background, "cutoff": cutoff,
                "spot_lbl": spot_lbl, "labelmask_expanded": labelmask_expanded,
-               "spot_to_plant": spot_to_plant, "spots": spot_table(lum_sub, spot_lbl),
+               "spot_to_plant": spot_to_plant, "spots": spot_table(lum_aligned_bgcorr, spot_lbl),
                "image_stats": image_stats}
 
     return lum_res

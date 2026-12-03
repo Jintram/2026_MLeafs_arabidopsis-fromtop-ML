@@ -142,21 +142,3 @@ def warp_lum_to_rgb(lum, matrix_lum_to_rgb, rgb_shape, cval=0):
     lum_rgb = np.rint(warped).astype(lum.dtype)
 
     return lum_rgb
-
-
-def get_pixel_area_ratio(matrix_lum_to_rgb, es_shape):
-    """Mean number of RGB pixels per ES pixel (area of the warped ES field / ES area).
-
-    Used to express sums over warped pixels in ES-pixel units. The projective
-    transform makes the local ratio vary a few % over the field; this is the mean.
-    """
-
-    # Warp the corners of the ES image, and compute the polygon area (shoelace)
-    n_rows, n_cols = es_shape
-    corners_es = np.array([[0, 0], [n_cols, 0], [n_cols, n_rows], [0, n_rows]], dtype=float)
-    x, y = matrix_lum_to_rgb(corners_es).T
-    area_rgb = 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
-
-    pixel_area_ratio = area_rgb / (n_rows * n_cols)
-
-    return pixel_area_ratio

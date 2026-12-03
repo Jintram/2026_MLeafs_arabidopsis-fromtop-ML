@@ -235,7 +235,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
     lum_res, lum_disp = None, None
     if path_lum is not None:
         lum_res = ara_lum.analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4)
-        lum_disp = lum_res["lum_sub"]
+        lum_disp = lum_res["lum_aligned_bgcorr"]
 
     # Tables
     plants_df = plant_table(image_name, labelmask, mask_green, mask_yellow, lum_res)
