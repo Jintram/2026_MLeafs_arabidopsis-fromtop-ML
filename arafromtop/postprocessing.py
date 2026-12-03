@@ -170,13 +170,13 @@ def get_transform(config4):
 # %% Per-plant table
 
 
-def plant_table(image_name, labelmask, color_res, lum_res):
+def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_res):
     """One row per tray position (always 16), with area, colour and luminescence stats."""
     meta = parse_sample_name(image_name)
     props = {p.label: p for p in sk.measure.regionprops(labelmask)}
     n_lbl = N_POSITIONS + 1
-    green_px = np.bincount(labelmask[color_res["green_mask"]], minlength=n_lbl)
-    yellow_px = np.bincount(labelmask[color_res["yellow_mask"]], minlength=n_lbl)
+    green_px = np.bincount(labelmask[mask_green], minlength=n_lbl)
+    yellow_px = np.bincount(labelmask[mask_yellow], minlength=n_lbl)
 
     rows = []
     for lbl in range(1, N_POSITIONS + 1):
@@ -235,7 +235,8 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         min_size_wholeplant=config4.min_size_wholeplant)
         # plt.imshow(labelmask)
         
-    color_res = ara_col.classify_hsv(img_rgb, labelmask > 0, **config4.color_params())
+    mask_green, mask_yellow = ara_col.classify_hsv(img_rgb, labelmask > 0,
+                                                   **config4.color_params())
 
     # Luminescence (if an ES image is available)
     lum_res, lum_disp = None, None
@@ -246,7 +247,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         lum_disp = ara_cal.warp_intensity_to_rgb(lum_sub, matrix_lum_to_rgb, labelmask.shape)
 
     # Tables
-    plants_df = plant_table(image_name, labelmask, color_res, lum_res)
+    plants_df = plant_table(image_name, labelmask, mask_green, mask_yellow, lum_res)
     image_row = {"image": image_name, **parse_sample_name(image_name),
                  "path_rgb": path_rgb, "path_lum": path_lum,
                  "n_plants": int(plants_df["plant_present"].sum()),
@@ -258,18 +259,18 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         extra = {} if lum_res is None else {"labelmask_expanded": lum_res["labelmask_expanded"],
                                             "spot_labels_rgb": lum_res["spot_lbl_rgb"]}
         np.savez_compressed(out_base + "_proc.npz", labelmask_cleaned=labelmask,
-                            yellow_mask=color_res["yellow_mask"], **extra)
+                            yellow_mask=mask_yellow, **extra)
 
     # Plots
     if config4.save_overview_pdf:
-        ara_plot.plot_image_overview(image_name, img_bright, labelmask, color_res["yellow_mask"],
+        ara_plot.plot_image_overview(image_name, img_bright, labelmask, mask_yellow,
                                      lum_res, lum_disp, out_base + "_overview.pdf", config4.dpi)
     if config4.save_plant_pdfs:
         dir_plants = os.path.join(os.path.dirname(out_base), "per_plant", os.path.basename(out_base))
         os.makedirs(dir_plants, exist_ok=True)
         for _, plant_row in plants_df[plants_df["plant_present"]].iterrows():
             ara_plot.plot_plant_detail(image_name, plant_row["label"], img_bright, img_rgb,
-                                       labelmask, color_res, config4.color_params(), lum_res,
+                                       labelmask, mask_yellow, config4.color_params(), lum_res,
                                        lum_disp, plant_row,
                                        os.path.join(dir_plants, f"{plant_row['position']}.pdf"),
                                        dpi=config4.dpi_plant)

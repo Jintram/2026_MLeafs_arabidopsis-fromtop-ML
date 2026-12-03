@@ -10,7 +10,6 @@ import numpy as np
 from matplotlib.colors import ListedColormap
 import skimage as sk
 
-import arafromtop.color_classification as ara_col
 import arafromtop.plant_rois as ara_plant
 
 ################################################################################
@@ -136,7 +135,7 @@ def hist_with_cutoffs(ax, values, cutoffs, xlabel, bins=100, xlim=None):
     ax.set_yticks([])
 
 
-def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, color_res,
+def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_yellow,
                       color_params, lum_res, lum_disp, plant_row, path_pdf, margin=30, dpi=300):
     """Save a 4-panel per-plant figure: RGB / luminescence crops (top), statistics (bottom).
 
@@ -157,7 +156,7 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, color_
         # Top left: RGB crop with plant contour, yellow tissue, expanded ROI
         ax = fig.add_subplot(gs[0, 0])
         ax.imshow(img_bright[sl])
-        overlay_mask(ax, color_res["yellow_mask"][sl] & plant_mask[sl], COLOR_YELLOW)
+        overlay_mask(ax, mask_yellow[sl] & plant_mask[sl], COLOR_YELLOW)
         ax.contour(plant_crop, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
         if lum_res is not None:
             ax.contour(roi_mask[sl], levels=[0.5], colors=COLOR_EXPANDED_ROI, linewidths=0.3)
@@ -194,15 +193,18 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, color_
                      f"unclassified {plant_row['unclassified_area_px']} px")
 
         # Hue and saturation of the plant pixels in the crop, with the cutoffs
-        hue, saturation, _ = ara_col.convert_rgb_to_hsv(img_rgb[sl])
+        pixels_hsv = sk.color.rgb2hsv(img_rgb[plant_mask])
+            # N x 3 (this plant's pixels), all channels 0..1
+        hue = pixels_hsv[:, 0] * 360
+        saturation = pixels_hsv[:, 1]
         cutoffs_hue = sorted({*color_params["yellow_hue_range"],
                               *color_params["green_hue_range"]})
         cutoffs_saturation = [color_params["green_min_saturation"],
                               color_params["yellow_min_saturation"]]
         ax = fig.add_subplot(gs_bl[1])
-        hist_with_cutoffs(ax, hue[plant_mask[sl]], cutoffs_hue, "hue (deg)", xlim=(0, 180))
+        hist_with_cutoffs(ax, hue, cutoffs_hue, "hue (deg)", xlim=(0, 180))
         ax = fig.add_subplot(gs_bl[2])
-        hist_with_cutoffs(ax, saturation[plant_mask[sl]], cutoffs_saturation, "saturation",
+        hist_with_cutoffs(ax, saturation, cutoffs_saturation, "saturation",
                           xlim=(0, 1))
 
         # Bottom right: ES intensity in the expanded ROI, cutoff, spot medians, stats

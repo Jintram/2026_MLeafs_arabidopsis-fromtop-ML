@@ -15,7 +15,7 @@ def classify_hsv(img_rgb, plant_mask,
                  yellow_hue_range=(52, 72), green_hue_range=(72, 142),
                  yellow_min_saturation=0.33, green_min_saturation=0.33,
                  min_value=25, morph_size=3):
-    """Split plant pixels into green / yellow masks using hue, saturation and value cutoffs.
+    """Split plant pixels into green / yellow by HSV cutoffs; returns (mask_green, mask_yellow).
 
     Defaults come from the old Digital_phenotyper (OpenCV units H 0-180, S/V 0-255):
     YELLOW H 26-35, S >= 85, V >= 25; GREEN H 36-70, S >= 50, V >= 25, but its GREEN
@@ -34,24 +34,24 @@ def classify_hsv(img_rgb, plant_mask,
 
     # Apply the cutoffs within the plant
     mask_yellow = (
-        (plant_mask) & 
-        (img_hsv[:,:,2] >= min_value/255) & 
-        (img_hsv[:,:,1] >= yellow_min_saturation) & 
+        (plant_mask) &
+        (img_hsv[:,:,2] >= min_value/255) &
+        (img_hsv[:,:,1] >= yellow_min_saturation) &
         (img_hsv[:,:,0] >= yellow_hue_range[0]/360) & (img_hsv[:,:,0] < yellow_hue_range[1]/360)
     )
     mask_green = (
-        (plant_mask) & 
-        (img_hsv[:,:,2] >= min_value/255) & 
-        (img_hsv[:,:,1] >= green_min_saturation) & 
-        (img_hsv[:,:,0] >= green_hue_range[0]/360) & (img_hsv[:,:,0] < green_hue_range[1]/360)         
+        (plant_mask) &
+        (img_hsv[:,:,2] >= min_value/255) &
+        (img_hsv[:,:,1] >= green_min_saturation) &
+        (img_hsv[:,:,0] >= green_hue_range[0]/360) & (img_hsv[:,:,0] < green_hue_range[1]/360)
     )
 
-    # Smooth the yellow mask (open, then close) 
+    # Smooth the yellow mask (open, then close)
     if morph_size > 0:
         footprint = np.ones((morph_size, morph_size), dtype=bool)
         mask_yellow_morph = ndi.binary_opening(mask_yellow, structure=footprint)
         mask_yellow_morph = ndi.binary_closing(mask_yellow_morph, structure=footprint)
-    else: 
+    else:
         mask_yellow_morph = mask_yellow
 
     # Final mask; green & yellow disjoint, within plant
