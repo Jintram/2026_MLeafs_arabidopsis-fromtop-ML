@@ -127,30 +127,36 @@ def load_transform(path_npy):
     return matrix_lum_to_rgb
 
 ################################################################################
-# %% Warping label masks between frames
+# %% Warping the ES image into the RGB frame
 
 
-def warp_labels_to_rgb(lbl_es, matrix_lum_to_rgb, rgb_shape):
-    """Warp an ES-frame label image into the RGB frame (nearest neighbour)."""
-    warped = sk.transform.warp(lbl_es.astype(float), matrix_lum_to_rgb.inverse,
-                               output_shape=rgb_shape, order=0, preserve_range=True, cval=0)
-    lbl_rgb = np.rint(warped).astype(lbl_es.dtype)
-    return lbl_rgb
+def warp_lum_to_rgb(lum, matrix_lum_to_rgb, rgb_shape, cval=0):
+    """Warp an ES image into the RGB frame (nearest neighbour, so values stay the original ones).
+
+    RGB pixels outside the ES field get `cval` (use the background, so they hold no signal).
+    """
+
+    # Nearest neighbour (order=0): each ES pixel is repeated over ~1-4 RGB pixels
+    warped = sk.transform.warp(lum.astype(float), matrix_lum_to_rgb.inverse,
+                               output_shape=rgb_shape, order=0, preserve_range=True, cval=cval)
+    lum_rgb = np.rint(warped).astype(lum.dtype)
+
+    return lum_rgb
 
 
-def warp_labels_to_es(lbl_rgb, matrix_lum_to_rgb, es_shape):
-    """Warp an RGB-frame label image into the ES frame (nearest neighbour)."""
-    # (warp needs the output->input map; output = ES, input = RGB, so that's
-    # matrix_lum_to_rgb itself)
-    warped = sk.transform.warp(lbl_rgb.astype(float), matrix_lum_to_rgb,
-                               output_shape=es_shape, order=0, preserve_range=True, cval=0)
-    lbl_es = np.rint(warped).astype(lbl_rgb.dtype)
-    return lbl_es
+def get_pixel_area_ratio(matrix_lum_to_rgb, es_shape):
+    """Mean number of RGB pixels per ES pixel (area of the warped ES field / ES area).
 
+    Used to express sums over warped pixels in ES-pixel units. The projective
+    transform makes the local ratio vary a few % over the field; this is the mean.
+    """
 
-def warp_intensity_to_rgb(img_es, matrix_lum_to_rgb, rgb_shape):
-    """Warp an ES intensity image into the RGB frame (bilinear); for display only."""
-    img_rgbframe = sk.transform.warp(img_es.astype(float), matrix_lum_to_rgb.inverse,
-                                     output_shape=rgb_shape, order=1, preserve_range=True,
-                                     cval=0)
-    return img_rgbframe
+    # Warp the corners of the ES image, and compute the polygon area (shoelace)
+    n_rows, n_cols = es_shape
+    corners_es = np.array([[0, 0], [n_cols, 0], [n_cols, n_rows], [0, n_rows]], dtype=float)
+    x, y = matrix_lum_to_rgb(corners_es).T
+    area_rgb = 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+    pixel_area_ratio = area_rgb / (n_rows * n_cols)
+
+    return pixel_area_ratio

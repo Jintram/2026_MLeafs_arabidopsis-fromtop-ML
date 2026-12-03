@@ -22,3 +22,4 @@
 - [`plotting.py`] Overview PDFs are ~19 MB each (3 full-resolution images) → consider downsampling the display images.
 - [Results] Several 7 DPI trays have only 8–9 plants (C01 tray5–8). Many trays have exactly 12 (maybe by design). Check whether small 7 DPI seedlings are removed by `min_size_cluster=600` / `min_size_wholeplant=400`.
 - [`*_seg.npz`] `prepr_info` is an object array → loading all keys fails without `allow_pickle`; load only `img_pred_lbls`.
+- [`luminescence.py`] ES is now warped once to the RGB frame (nearest neighbour) → each ES pixel is repeated over 1–4 RGB px (~1.75 on average), so spot medians/means are slightly weighted, and spot sizes of a few px depend on where they land. `lum_integrated` is divided by the mean pixel-area ratio; the local ratio varies a few % over the field (projective transform).

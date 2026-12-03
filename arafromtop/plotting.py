@@ -102,7 +102,7 @@ def plot_image_overview(title, img_bright, labelmask, yellow_mask, lum_res, lum_
             show_lum(axs[2], lum_disp)
             contour_labels(axs[2], labelmask, COLOR_PLANT_CONTOUR, 0.05)
             contour_labels(axs[2], lum_res["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
-            axs[2].contour(lum_res["spot_lbl_rgb"] > 0, levels=[0.5], colors=COLOR_SPOTS,
+            axs[2].contour(lum_res["spot_lbl"] > 0, levels=[0.5], colors=COLOR_SPOTS,
                            linewidths=0.05)
             fig.suptitle(f"{title}\nluminescence cutoff > {lum_res['cutoff']:.1f}, "
                          f"unassigned spots: {lum_res['image_stats']['n_spots_unassigned']}")
@@ -182,7 +182,7 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
         ax = fig.add_subplot(gs[0, 1])
         if lum_res is not None:
             spot_ids = np.flatnonzero(lum_res["spot_to_plant"] == plant_label)
-            spot_crop = lum_res["spot_lbl_rgb"][sl]
+            spot_crop = lum_res["spot_lbl"][sl]
             show_lum(ax, lum_disp[sl])
             ax.contour(plant_crop, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
             ax.contour(roi_mask[sl], levels=[0.5], colors=COLOR_EXPANDED_ROI, linewidths=0.3)
@@ -235,8 +235,7 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
         gs_br = gs[1, 1].subgridspec(2, 1, hspace=0.5)
         ax = fig.add_subplot(gs_br[0])
         if lum_res is not None:
-            roi_es = lum_res["plant_lbl_es"] == plant_label
-            vals = lum_res["lum"][roi_es]
+            vals = lum_res["lum_rgb"][roi_mask]
             ax.hist(vals, bins=np.arange(vals.min(), vals.max() + 2) - 0.5, color="0.4", log=True)
             ax.axvline(lum_res["cutoff"], color="k", linestyle="--", linewidth=0.5)
             medians = lum_res["spots"]["median"][spot_ids - 1] + lum_res["background"] if spot_ids.size else []

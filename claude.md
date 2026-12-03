@@ -8,7 +8,7 @@
 - `*_seg.npz`: key `img_pred_lbls` (0 bg, 1 soil, 2 plant); don't load `prepr_info` (object array).
 - `calibration_data/seedmask_positions.png` (8-bit grey, editable in Fiji): labels 1..16 = fixed tray positions A1..D4 (old `.npz` in `legacy/`).
 - ES PNGs are display exports (floor 2, clipped, gamma tag, no raw data) → background = mode per image.
-- Registration: projective ES→RGB transform from the 44-dot sheet in `calibration_data/`. Warp only label masks (`order=0`); measure intensities in the ES frame.
+- Registration: projective ES→RGB transform from the 44-dot sheet in `calibration_data/`. Background/cutoff from the raw ES image; then warp the ES image once into the RGB frame (nearest neighbour, `order=0`) and do everything else there (as the old tool did).
 - The old tool `../../_Forks_n_External/Digital_phenotyper_arabidopsis/` is illustrative only; its outputs are summarised in `notes/digital_phenotyper_outputs_claude.md`.
 - Log issues found in code/data concisely in `notes/claude_issue_list.md`; progress notes are in `journal/readme.md`.
 

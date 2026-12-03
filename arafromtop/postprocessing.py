@@ -66,14 +66,14 @@ class Phase4Config:
     min_value: int = 25  # minimal brightness, max(R, G, B) (0-255); old: 25
     morph_size: int = 3  # side of the square to open/close the yellow mask (0 = off)
 
-    # Luminescence: cutoff = mode + max(n_sigma*sigma_below, n_sigma*min_sigma_frac*mode);
-    # spot sizes in ES px; assign_radius in RGB px
-    n_sigma: float = 5
-    min_sigma_frac: float = 0.1
-    min_spot_size: int = 1
-    max_spot_size: int = 1000
-    exclude_oversized: bool = False
-    assign_radius: int = 15
+    # Luminescence: cutoff = mode + max(n_sigma*sigma_below, n_sigma*min_sigma_frac*mode),
+    # from the raw ES image; spots are detected in the ES image warped to the RGB frame
+    n_sigma: float = 5  # cutoff distance from the background, in sigma
+    min_sigma_frac: float = 0.1  # minimal sigma, as fraction of the background
+    min_spot_size: int = 1  # smaller spots are removed (RGB px; 1 ES px = ~1.75 RGB px)
+    max_spot_size: int = 1750  # larger spots are flagged (RGB px; was 1000 ES px)
+    exclude_oversized: bool = False  # also remove the oversized spots
+    assign_radius: int = 15  # plant ROI expansion for spot assignment (RGB px)
 
     # Output
     gamma: float = 0.5
@@ -91,12 +91,6 @@ class Phase4Config:
     def color_params(self):
         keys = ["yellow_hue_range", "green_hue_range", "yellow_min_saturation",
                 "green_min_saturation", "min_value", "morph_size"]
-        params = {k: getattr(self, k) for k in keys}
-        return params
-
-    def lum_params(self):
-        keys = ["n_sigma", "min_sigma_frac", "min_spot_size", "max_spot_size",
-                "exclude_oversized", "assign_radius"]
         params = {k: getattr(self, k) for k in keys}
         return params
 
@@ -194,10 +188,7 @@ def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_res):
 
         # Luminescence stats (NaN when the plant is absent or there is no ES image)
         if lum_res is not None and prop is not None:
-            row.update(ara_lum.plant_lum_stats(
-                lum_res["lum"], lum_res["background"], lum_res["spot_lbl_es"],
-                lum_res["spots"], lum_res["spot_to_plant"], lum_res["plant_lbl_es"],
-                lbl, area))
+            row.update(ara_lum.plant_lum_stats(lum_res, lbl, area))
         rows.append(row)
 
     plants_df = pd.DataFrame(rows)
@@ -243,10 +234,8 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
     # Luminescence (if an ES image is available)
     lum_res, lum_disp = None, None
     if path_lum is not None:
-        lum_res = ara_lum.analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb,
-                                               config4.lum_params())
-        lum_sub = np.clip(lum_res["lum"] - lum_res["background"], 0, None)
-        lum_disp = ara_cal.warp_intensity_to_rgb(lum_sub, matrix_lum_to_rgb, labelmask.shape)
+        lum_res = ara_lum.analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4)
+        lum_disp = lum_res["lum_sub"]
 
     # Tables
     plants_df = plant_table(image_name, labelmask, mask_green, mask_yellow, lum_res)
@@ -259,7 +248,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
     # Save masks
     if config4.save_npz:
         extra = {} if lum_res is None else {"labelmask_expanded": lum_res["labelmask_expanded"],
-                                            "spot_labels_rgb": lum_res["spot_lbl_rgb"]}
+                                            "spot_labels_rgb": lum_res["spot_lbl"]}
         np.savez_compressed(out_base + "_proc.npz", labelmask_cleaned=labelmask,
                             yellow_mask=mask_yellow, **extra)
 
