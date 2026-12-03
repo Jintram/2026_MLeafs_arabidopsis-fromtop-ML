@@ -50,24 +50,27 @@ def load_lum(path):
 
 def estimate_background(lum):
     """Background = the mode of the image (most pixels are background)."""
+
+    # Calculate background as mode
     background = int(np.bincount(lum.ravel()).argmax())
+    
     return background
 
 
-def estimate_cutoff(lum, mode, n_sigma=5, min_sigma_frac=0.1):
+def estimate_cutoff(lum, background, n_sigma=5, min_sigma_frac=0.1):
     """Return (cutoff, sigma_below); signal is lum > cutoff.
 
-    sigma_below is estimated from the pixels below the mode, assuming the
-    background distribution is symmetric around the mode. Its minimum is
+    sigma_below is estimated from the pixels below the background, assuming the
+    background distribution is symmetric around the background. Its minimum is
     `min_sigma_frac` * mode (relevant when the background is clipped at a floor).
     """
 
     # Spread of the lower half, mirrored
-    below = lum[lum < mode].astype(float)
-    sigma_below = float(np.sqrt(np.mean((below - mode) ** 2))) if below.size else 0.0
+    below = lum[lum < background].astype(float)
+    sigma_below = float(np.sqrt(np.mean((below - background) ** 2))) if below.size else 0.0
 
     # Cutoff, with the minimum sigma as fallback
-    cutoff = float(mode + max(n_sigma * sigma_below, n_sigma * min_sigma_frac * mode))
+    cutoff = float(background + max(n_sigma * sigma_below, n_sigma * min_sigma_frac * background))
     return cutoff, sigma_below
 
 ################################################################################
@@ -97,6 +100,8 @@ def detect_spots(lum, cutoff, min_spot_size=2, max_spot_size=500, exclude_oversi
 
     # Renumber the remaining spots 1..n
     spot_lbl = sk.segmentation.relabel_sequential(spot_lbl)[0]
+        # plt.imshow(spot_lbl)
+    
     return spot_lbl, oversized
 
 
@@ -187,27 +192,33 @@ def plant_lum_stats(lum, background, spot_lbl_es, spots, spot_to_plant, plant_lb
 # %% Whole-image pipeline
 
 
-def analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, params):
+def analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
     """Detect spots and assign them to plants; return a dict with all intermediate results.
 
     `labelmask` is the plant ROI mask in the RGB frame; `params` holds n_sigma,
     min_sigma_frac, min_spot_size, max_spot_size, exclude_oversized, assign_radius.
     """
 
-    # Load, background and cutoff
-    lum, channels_differ = load_lum(path_lum)
-    background = estimate_background(lum)
-    cutoff, sigma_below = estimate_cutoff(lum, background, params["n_sigma"],
-                                          params["min_sigma_frac"])
+    # Load image
+    img_lum, channels_differ = load_lum(path_lum)
+        # plt.imshow(img_lum)
+        
+    # Estimate background, spread around background and cutoff 
+    background = estimate_background(img_lum)
+    cutoff, sigma_below = estimate_cutoff(img_lum, background, config4.n_sigma,
+                                          config4.min_sigma_frac)
 
-    # Spots in the ES frame, and their labels in the RGB frame (for areas, plots)
-    spot_lbl_es, oversized = detect_spots(lum, cutoff, params["min_spot_size"],
-                                          params["max_spot_size"], params["exclude_oversized"])
+    # Create labeled mask for the spots
+    spot_lbl_es, oversized = detect_spots(img_lum, cutoff, config4.min_spot_size,
+                                          config4.max_spot_size, config4.exclude_oversized)
+    
+    # Warp mask to fit rgb picture
     spot_lbl_rgb = ara_cal.warp_labels_to_rgb(spot_lbl_es, matrix_lum_to_rgb, labelmask.shape)
+        # plt.imshow(spot_lbl_rgb)
 
     # Expanded plant ROIs (RGB frame), warped to the ES frame, and spot assignment
-    labelmask_expanded = expand_plant_rois(labelmask, params["assign_radius"])
-    plant_lbl_es = ara_cal.warp_labels_to_es(labelmask_expanded, matrix_lum_to_rgb, lum.shape)
+    labelmask_expanded = expand_plant_rois(labelmask, config4.assign_radius)
+    plant_lbl_es = ara_cal.warp_labels_to_es(labelmask_expanded, matrix_lum_to_rgb, img_lum.shape)
     spot_to_plant = assign_spots_to_plants(spot_lbl_es, plant_lbl_es)
 
     # Image-level values
@@ -216,16 +227,16 @@ def analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, params):
         "lum_mode": background,
         "lum_sigma_below": sigma_below,
         "lum_cutoff": cutoff,
-        "lum_global_mean": float(lum[lum > lum.min()].mean()) if (lum > lum.min()).any() else 0.0,
-        "lum_n_saturated_px": int((lum >= 255).sum()),
+        "lum_global_mean": float(img_lum[img_lum > img_lum.min()].mean()) if (img_lum > img_lum.min()).any() else 0.0,
+        "lum_n_saturated_px": int((img_lum >= 255).sum()),
         "n_spots_total": int(spot_lbl_es.max()),
         "n_spots_unassigned": int((spot_to_plant[1:] == 0).sum()),
         "warning_oversized_spot": oversized,
         "warning_channels_differ": channels_differ,
     }
-    return {"lum": lum, "background": background, "cutoff": cutoff,
+    return {"lum": img_lum, "background": background, "cutoff": cutoff,
             "spot_lbl_es": spot_lbl_es, "spot_lbl_rgb": spot_lbl_rgb,
             "labelmask_expanded": labelmask_expanded, "plant_lbl_es": plant_lbl_es,
             "spot_to_plant": spot_to_plant,
-            "spots": spot_table(lum, background, spot_lbl_es, spot_lbl_rgb),
+            "spots": spot_table(img_lum, background, spot_lbl_es, spot_lbl_rgb),
             "image_stats": image_stats}
