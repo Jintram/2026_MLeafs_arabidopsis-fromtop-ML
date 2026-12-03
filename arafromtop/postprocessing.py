@@ -164,7 +164,7 @@ def get_transform(config4):
 # %% Per-plant table
 
 
-def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_res):
+def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_results):
     """One row per tray position (always 16), with area, colour and luminescence stats."""
     meta = parse_sample_name(image_name)
     props = {p.label: p for p in sk.measure.regionprops(labelmask)}
@@ -187,8 +187,8 @@ def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_res):
                "centroid_y": prop.centroid[0] if prop else np.nan}
 
         # Luminescence stats (NaN when the plant is absent or there is no ES image)
-        if lum_res is not None and prop is not None:
-            row.update(ara_lum.plant_lum_stats(lum_res, lbl, area))
+        if lum_results is not None and prop is not None:
+            row.update(ara_lum.plant_lum_stats(lum_results, lbl, area))
         rows.append(row)
 
     plants_df = pd.DataFrame(rows)
@@ -231,38 +231,40 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         # plt.imshow(img_bright); plt.contour(mask_green)
         # plt.imshow(img_rgb); plt.contour(mask_yellow, colors='white')
 
-    # Luminescence (if an ES image is available)
-    lum_res, lum_disp = None, None
+    # Luminescence (if an ES image is available)    
     if path_lum is not None:
-        lum_res = ara_lum.analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4)
-        lum_disp = lum_res["lum_aligned_bgcorr"]
-
+        # Calculate luminescence and spot statistics
+        lum_results = ara_lum.analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4)
+        img_lum_aligned_bgcorr = lum_results["img_lum_aligned_bgcorr"]
+    else:
+        lum_results, img_lum_aligned_bgcorr = None, None
+        
     # Tables
-    plants_df = plant_table(image_name, labelmask, mask_green, mask_yellow, lum_res)
+    plants_df = plant_table(image_name, labelmask, mask_green, mask_yellow, lum_results)
     image_row = {"image": image_name, **parse_sample_name(image_name),
                  "path_rgb": path_rgb, "path_lum": path_lum,
                  "n_plants": int(plants_df["plant_present"].sum()),
-                 **(lum_res["image_stats"] if lum_res is not None else {"lum_available": False}),
+                 **(lum_results["image_stats"] if lum_results is not None else {"lum_available": False}),
                  "status": "ok", "error": ""}
 
     # Save masks
     if config4.save_npz:
-        extra = {} if lum_res is None else {"labelmask_expanded": lum_res["labelmask_expanded"],
-                                            "spot_labels_rgb": lum_res["spot_lbl"]}
+        extra = {} if lum_results is None else {"labelmask_expanded": lum_results["labelmask_expanded"],
+                                            "spot_labels_rgb": lum_results["spot_lbl"]}
         np.savez_compressed(out_base + "_proc.npz", labelmask_cleaned=labelmask,
                             yellow_mask=mask_yellow, **extra)
 
     # Plots
     if config4.save_overview_pdf:
         ara_plot.plot_image_overview(image_name, img_bright, labelmask, mask_yellow,
-                                     lum_res, lum_disp, out_base + "_overview.pdf", config4.dpi)
+                                     lum_results, img_lum_aligned_bgcorr, out_base + "_overview.pdf", config4.dpi)
     if config4.save_plant_pdfs:
         dir_plants = os.path.join(os.path.dirname(out_base), "per_plant", os.path.basename(out_base))
         os.makedirs(dir_plants, exist_ok=True)
         for _, plant_row in plants_df[plants_df["plant_present"]].iterrows():
             ara_plot.plot_plant_detail(image_name, plant_row["label"], img_bright, img_rgb,
-                                       labelmask, mask_yellow, config4.color_params(), lum_res,
-                                       lum_disp, plant_row,
+                                       labelmask, mask_yellow, config4.color_params(), lum_results,
+                                       img_lum_aligned_bgcorr, plant_row,
                                        os.path.join(dir_plants, f"{plant_row['position']}.pdf"),
                                        dpi=config4.dpi_plant)
 

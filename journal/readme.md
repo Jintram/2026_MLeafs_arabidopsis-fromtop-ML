@@ -16,12 +16,10 @@
         
         CURRENTLY I'M GOING THROUGH THE CODE, 
         CONTINUE AT `arafromtop/postprocessing.py`
-        (line 226)
-        (`arafromtop/plant_rois.py` WAS ALREADY COMPLETELY DONE)
-        
+        (line 241)
+       
         ---> NOW CHECKING OUT
-        arafromtop/color_classification.py
-        WHICH WAS REWRITTEN BY CLAUDE (SEE MAIN CONVO "(important)" ABOUT THIS)
+        (just finished analyse_luminescence() / arafromtop/luminescence.py)
         
         
 - [ ] Current PNGs are 8-bit, clipped, possibly gamma-encoded, and have no exposure metadata. Perhaps there exists 16 bit raw data? Are there issues with using those? Also it would be good to have access to metadata.

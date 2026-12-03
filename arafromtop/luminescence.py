@@ -7,6 +7,8 @@ warped once into the RGB frame (nearest neighbour, so values stay the original
 as in the old Digital_phenotyper. Areas and sums are over RGB pixels; each ES pixel
 covers ~1.75 RGB pixels, so `lum_integrated` is ~1.75x an ES-native sum (a constant
 factor for a given calibration).
+
+Claude Opus 5.5 was used, all code human-checked or written
 """
 
 ################################################################################
@@ -74,22 +76,28 @@ def estimate_cutoff(lum, background, n_sigma=5, min_sigma_frac=0.1):
 
     # Cutoff, with the minimum sigma as fallback
     cutoff = float(background + max(n_sigma * sigma_below, n_sigma * min_sigma_frac * background))
+    
     return cutoff, sigma_below
 
 ################################################################################
 # %% Spot detection and assignment
 
 
-def detect_spots(lum, cutoff, min_spot_size=2, max_spot_size=500, exclude_oversized=False):
-    """Label the spots (connected pixels > cutoff); return (spot_lbl, oversized).
+def detect_spots(lum, cutoff, region_ids, min_spot_size=2, max_spot_size=500,
+                 exclude_oversized=False):
+    """Label the spots (connected pixels > cutoff within one region); return (spot_lbl, oversized).
 
-    Spots smaller than `min_spot_size` px are removed. Spots larger than
-    `max_spot_size` px set the `oversized` flag, and are removed if
+    `region_ids` is an integer (or boolean) image, 0 = ignore. Only pixels with the
+    same region id are connected, so spots are split at region boundaries (e.g. the
+    expanded plant ROIs). Spots smaller than `min_spot_size` px are removed. Spots
+    larger than `max_spot_size` px set the `oversized` flag, and are removed if
     `exclude_oversized`. Sizes are in pixels of the frame of `lum` (RGB frame here).
     """
 
-    # Threshold and label connected pixels
-    spot_lbl = sk.measure.label(lum > cutoff)
+    # Threshold and label connected pixels with the same region id
+    spot_mask = (lum > cutoff)
+    spot_mask_byregion = spot_mask * region_ids
+    spot_lbl = sk.measure.label(spot_mask_byregion)
     sizes = np.bincount(spot_lbl.ravel())
     sizes[0] = 0
 
@@ -107,60 +115,45 @@ def detect_spots(lum, cutoff, min_spot_size=2, max_spot_size=500, exclude_oversi
     
     return spot_lbl, oversized
 
-
-def assign_spots_to_plants(spot_lbl, labelmask_expanded):
-    """Return an array mapping spot id -> plant label (0 = unassigned).
-
-    Each spot goes to the (expanded) plant ROI it overlaps most.
-    """
-    n_spots = int(spot_lbl.max())
-    spot_to_plant = np.zeros(n_spots + 1, dtype=int)
-
-    # Count overlapping pixels per (spot, plant) pair
-    overlap = (spot_lbl > 0) & (labelmask_expanded > 0)
-    pairs, counts = np.unique(np.stack([spot_lbl[overlap], labelmask_expanded[overlap]]),
-                              axis=1, return_counts=True)
-
-    # For each spot, keep the plant with the largest overlap (sort by count, so
-    # the last assignment per spot is the largest)
-    order = np.argsort(counts)
-    spot_to_plant[pairs[0, order]] = pairs[1, order]
-    return spot_to_plant
-
 ################################################################################
 # %% Statistics
 
 
-def spot_table(lum_aligned_bgcorr, spot_lbl):
+def spot_table(img_lum_aligned_bgcorr, spot_lbl):
     """Per-spot area (px) and median/mean of background-subtracted intensity."""
+
+    # Spots index
     n_spots = int(spot_lbl.max())
     idx = np.arange(1, n_spots + 1)
 
+    # Calculate areas and intensity per spot
     area_px = np.bincount(spot_lbl.ravel(), minlength=n_spots + 1)[1:]
-    if n_spots == 0:
-        return {"area_px": area_px, "median": np.array([]), "mean": np.array([])}
-    medians = np.asarray(ndi.median(lum_aligned_bgcorr, spot_lbl, idx))
-    means = np.asarray(ndi.mean(lum_aligned_bgcorr, spot_lbl, idx))
-    spots = {"area_px": area_px, "median": medians, "mean": means}
-    return spots
+    medians = np.asarray(ndi.median(img_lum_aligned_bgcorr, spot_lbl, idx))
+    means = np.asarray(ndi.mean(img_lum_aligned_bgcorr, spot_lbl, idx))
+    
+    return {"area_px": area_px, "median": medians, "mean": means}
 
 
 def plant_lum_stats(lum_res, plant_label, plant_area_px):
     """Luminescence statistics for one plant, from the output of `analyse_luminescence`."""
 
-    # Spots of this plant (spot ids start at 1, arrays in `spots` at 0)
-    spots = lum_res["spots"]
-    spot_ids = np.flatnonzero(lum_res["spot_to_plant"] == plant_label)
+    # Expanded ROI of this plant
+    roi = lum_res["labelmask_expanded"] == plant_label
+
+    # Spots of this plant: spots are split at ROI boundaries, so all spots in its ROI are its own
+    spot_ids = np.unique(lum_res["spot_lbl"][roi])
     spot_ids = spot_ids[spot_ids > 0]
+
+    # Spot properties (spot ids start at 1, arrays in `spots` at 0)
+    spots = lum_res["spots"]
     areas = spots["area_px"][spot_ids - 1]
     medians = spots["median"][spot_ids - 1]
     means = spots["mean"][spot_ids - 1]
 
     # Pixel values within the plant's spots, and within its expanded ROI
-    lum_aligned_bgcorr = lum_res["lum_aligned_bgcorr"]
-    spot_pixels = (lum_aligned_bgcorr[np.isin(lum_res["spot_lbl"], spot_ids)] if spot_ids.size
+    img_lum_aligned_bgcorr = lum_res["img_lum_aligned_bgcorr"]
+    spot_pixels = (img_lum_aligned_bgcorr[np.isin(lum_res["spot_lbl"], spot_ids)] if spot_ids.size
                    else np.array([]))
-    roi = lum_res["labelmask_expanded"] == plant_label
     has_spots = spot_ids.size > 0
 
     spot_area = int(areas.sum())
@@ -176,8 +169,8 @@ def plant_lum_stats(lum_res, plant_label, plant_area_px):
         "spot_mean_all": float(np.mean(spot_pixels)) if has_spots else np.nan,
         "largest_spot_area_px": int(areas.max()) if has_spots else 0,
         "smallest_spot_area_px": int(areas.min()) if has_spots else 0,
-        "lum_max": int(lum_res["lum_aligned"][roi].max()) if roi.any() else np.nan,
-        "lum_integrated": float(lum_aligned_bgcorr[roi].sum()) if roi.any() else np.nan,
+        "lum_max": int(lum_res["img_lum_aligned"][roi].max()) if roi.any() else np.nan,
+        "lum_integrated": float(img_lum_aligned_bgcorr[roi].sum()) if roi.any() else np.nan,
     }
     return stats
 
@@ -203,24 +196,30 @@ def analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
                                           config4.min_sigma_frac)
 
     # Warp the ES image to match RGB image
-    lum_aligned = ara_cal.warp_lum_to_rgb(img_lum, matrix_lum_to_rgb, labelmask.shape,
+    img_lum_aligned = ara_cal.warp_lum_to_rgb(img_lum, matrix_lum_to_rgb, labelmask.shape,
                                           cval=background)
-    lum_aligned_bgcorr = np.clip(lum_aligned - background, 0, None)
-        # plt.imshow(lum_aligned_bgcorr)
-
-    # Create labeled mask for the spots
-    spot_lbl, oversized = detect_spots(lum_aligned, cutoff, config4.min_spot_size,
-                                       config4.max_spot_size, config4.exclude_oversized)
-        # plt.imshow(spot_lbl)
+    img_lum_aligned_bgcorr = np.clip(img_lum_aligned - background, 0, None)
+        # plt.imshow(img_lum_aligned_bgcorr)
 
     # Expand plant ROIs by assign_radius RGB px to absorb ES/RGB misalignment; plants keep
     # their pixels, gaps between neighbours are split by nearest edge (no overlap)
     labelmask_expanded = sk.segmentation.expand_labels(labelmask, distance=config4.assign_radius)
 
-    # Assign each spot to the expanded plant ROI it overlaps most
-    spot_to_plant = assign_spots_to_plants(spot_lbl, labelmask_expanded)
+    # Spots within the expanded plant ROIs (split at ROI boundaries), size-filtered
+    spot_lbl, oversized = detect_spots(img_lum_aligned, cutoff, labelmask_expanded,
+                                       config4.min_spot_size, config4.max_spot_size,
+                                       config4.exclude_oversized)
+        # plt.imshow(spot_lbl)
 
-    # Image-level values
+    # Spots outside all ROIs (same detection and size filter), for the unassigned count
+    spot_lbl_outside, oversized_outside = detect_spots(img_lum_aligned, cutoff,
+                                                       labelmask_expanded == 0,
+                                                       config4.min_spot_size,
+                                                       config4.max_spot_size,
+                                                       config4.exclude_oversized)
+
+    # Calculate/collect image-level values
+    # (Will be entry in lum_results)
     image_stats = {
         "lum_available": True,
         "lum_mode": background,
@@ -228,17 +227,22 @@ def analyse_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
         "lum_cutoff": cutoff,
         "lum_global_mean": float(img_lum[img_lum > img_lum.min()].mean()) if (img_lum > img_lum.min()).any() else 0.0,
         "lum_n_saturated_px": int((img_lum >= 255).sum()),
-        "n_spots_total": int(spot_lbl.max()),
-        "n_spots_unassigned": int((spot_to_plant[1:] == 0).sum()),
-        "warning_oversized_spot": oversized,
+        "n_spots_total": int(spot_lbl.max() + spot_lbl_outside.max()),
+        "n_spots_unassigned": int(spot_lbl_outside.max()),
+        "warning_oversized_spot": oversized or oversized_outside,
         "warning_channels_differ": channels_differ,
     }
 
-    # Collect results (images in the RGB frame)
-    lum_res = {"lum_aligned": lum_aligned, "lum_aligned_bgcorr": lum_aligned_bgcorr,
-               "background": background, "cutoff": cutoff,
-               "spot_lbl": spot_lbl, "labelmask_expanded": labelmask_expanded,
-               "spot_to_plant": spot_to_plant, "spots": spot_table(lum_aligned_bgcorr, spot_lbl),
-               "image_stats": image_stats}
+    # Calculate/collect results 
+    lum_results = {
+        "img_lum_aligned": img_lum_aligned, 
+        "img_lum_aligned_bgcorr": img_lum_aligned_bgcorr,
+        "background": background, 
+        "cutoff": cutoff,
+        "spot_lbl": spot_lbl, 
+        "spot_lbl_outside": spot_lbl_outside,
+        "labelmask_expanded": labelmask_expanded,
+        "spots": spot_table(img_lum_aligned_bgcorr, spot_lbl), # spot stats
+        "image_stats": image_stats}
 
-    return lum_res
+    return lum_results
