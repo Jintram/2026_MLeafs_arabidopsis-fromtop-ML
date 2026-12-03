@@ -11,13 +11,18 @@ import skimage as sk
 ################################################################################
 # %% HSV-based classifier
 
-def classify_hsv(img_rgb, plant_mask,
-                 yellow_hue_range=(52, 72), green_hue_range=(72, 142),
-                 yellow_min_saturation=0.33, green_min_saturation=0.33,
-                 min_value=25, morph_size=3):
+def classify_hsv(img_rgb, plant_mask, config4):
     """Split plant pixels into green / yellow by HSV cutoffs; returns (mask_green, mask_yellow).
 
-    Defaults come from the old Digital_phenotyper (OpenCV units H 0-180, S/V 0-255):
+    Cutoffs are taken from config4 (yellow_hue_range, green_hue_range,
+    yellow_min_saturation, green_min_saturation, min_value, morph_size).
+
+    Old defaults, converted from the Digital_phenotyper:
+    yellow_hue_range=(52, 72), green_hue_range=(72, 142),
+    yellow_min_saturation=0.33, green_min_saturation=0.33,
+    min_value=25, morph_size=3
+
+    From the old Digital_phenotyper (OpenCV units H 0-180, S/V 0-255):
     YELLOW H 26-35, S >= 85, V >= 25; GREEN H 36-70, S >= 50, V >= 25, but its GREEN
     lower bound was never used, so green effectively needed S >= 85 (0.33).
     Hue ranges are in degrees (OpenCV H x 2), [low, high), so OpenCV H 35 (70-72 deg)
@@ -26,11 +31,20 @@ def classify_hsv(img_rgb, plant_mask,
     pixels 10 removes ~all yellow, 3 only removes isolated pixels.
     """
 
+    # Cutoffs are determined in config
+    yellow_hue_range = config4.yellow_hue_range
+    green_hue_range = config4.green_hue_range
+    yellow_min_saturation = config4.yellow_min_saturation
+    green_min_saturation = config4.green_min_saturation
+    min_value = config4.min_value
+    morph_size = config4.morph_size
+
     # Convert to HSV
     img_hsv = sk.color.rgb2hsv(img_rgb[..., :3])
         # scaled 0..1, to comply with inputs:
         # hue * 360, saturation, value * 255
         # _ = plt.hist(img_hsv[:,:,0][plant_mask], bins=180)  # debug
+        # sk.color.rgb2hsv(np.array([113, 80, 51])) * [360, 1, 255]  # debug, single pixel
 
     # Apply the cutoffs within the plant
     mask_yellow = (

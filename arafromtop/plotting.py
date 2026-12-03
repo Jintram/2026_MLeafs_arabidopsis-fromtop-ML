@@ -19,6 +19,8 @@ COLOR_PLANT_CONTOUR = "white"
 COLOR_EXPANDED_ROI = "deepskyblue"   # expanded ROI used for luminescence assignment
 COLOR_SPOTS = "red"
 COLOR_YELLOW = (1.0, 0.85, 0.0)
+COLOR_GREEN = (0.1, 0.6, 0.1)
+COLOR_YELLOW_CONTOUR = "red"         # outline of yellow tissue in the per-plant plot
 # image.composite_image=False: by default matplotlib merges all images in one axes
 # into a single image when saving a PDF; for the full-size RGB + overlay this
 # shifted the image relative to the contours
@@ -82,12 +84,13 @@ def plot_image_overview(title, img_bright, labelmask, yellow_mask, lum_res, lum_
         fig, axs = plt.subplots(1, 3, figsize=(18 / 2.54, 8.5 / 2.54))
         fig.suptitle(title)
 
-        # Panel 1: RGB with plant contours, yellow tissue, expanded ROIs and labels
+        # Panel 1: RGB with plant contours, expanded ROIs, yellow tissue (red) and labels
         axs[0].imshow(img_bright)
-        overlay_mask(axs[0], yellow_mask, COLOR_YELLOW)
         contour_labels(axs[0], labelmask, COLOR_PLANT_CONTOUR, 0.05)
         if lum_res is not None:
             contour_labels(axs[0], lum_res["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
+        # Yellow outline after the plant outline (on top); per plant, for speed
+        contour_labels(axs[0], labelmask * yellow_mask, COLOR_YELLOW_CONTOUR, 0.05)
         label_positions(axs[0], labelmask, cmap)
 
         # Panel 2: label mask, colours fixed per tray position
@@ -125,12 +128,22 @@ def crop_slices(mask, margin, shape):
     return sl
 
 
-def hist_with_cutoffs(ax, values, cutoffs, xlabel, bins=100, xlim=None):
-    """Histogram of finite values with vertical lines at the cutoffs."""
+def hist_with_cutoffs(ax, values, cutoffs, xlabel, ranges=(), bins=100, xlim=None):
+    """Histogram of finite values with vertical lines at the cutoffs.
+
+    `ranges` is a list of (low, high, color); each is drawn as a coloured bar above the
+    histogram (stacked, one row per range), e.g. the values accepted as green / yellow.
+    """
     values = values[np.isfinite(values)]
     ax.hist(values, bins=bins, range=xlim, color="0.4")
     for c in cutoffs:
         ax.axvline(c, color="k", linestyle="--", linewidth=0.5)
+
+    # Bars above the axes: x in data units, y in axes fraction
+    for idx, (low, high, color) in enumerate(ranges):
+        ax.hlines(y=1.06 + 0.1 * idx, xmin=low, xmax=high, colors=[color], linewidth=2,
+                  transform=ax.get_xaxis_transform(), clip_on=False)
+
     ax.set_xlabel(xlabel, labelpad=1)
     ax.set_yticks([])
 
@@ -153,14 +166,16 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
         gs = fig.add_gridspec(2, 2, height_ratios=[1.2, 1])
         fig.suptitle(f"{title} — {ara_plant.grid_mapping(plant_label)}")
 
-        # Top left: RGB crop with plant contour, yellow tissue, expanded ROI
+        # Top left: RGB crop with plant contour, yellow tissue (red outline), expanded ROI
         ax = fig.add_subplot(gs[0, 0])
         ax.imshow(img_bright[sl])
-        overlay_mask(ax, mask_yellow[sl] & plant_mask[sl], COLOR_YELLOW)
         ax.contour(plant_crop, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
         if lum_res is not None:
             ax.contour(roi_mask[sl], levels=[0.5], colors=COLOR_EXPANDED_ROI, linewidths=0.3)
-        ax.set_title("RGB, yellow tissue")
+        # Yellow outline last, so it lies on top of the plant outline
+        ax.contour(mask_yellow[sl] & plant_mask[sl], levels=[0.5], colors=COLOR_YELLOW_CONTOUR,
+                   linewidths=0.3)
+        ax.set_title("RGB, yellow tissue (red)")
         ax.set_xticks([]); ax.set_yticks([])
 
         # Top right: luminescence crop with spots (ids) of this plant
@@ -201,11 +216,20 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
                               *color_params["green_hue_range"]})
         cutoffs_saturation = [color_params["green_min_saturation"],
                               color_params["yellow_min_saturation"]]
+
+        # Ranges accepted as yellow / green, shown as bars above the histograms
+        ranges_hue = [(*color_params["yellow_hue_range"], COLOR_YELLOW),
+                      (*color_params["green_hue_range"], COLOR_GREEN)]
+        ranges_saturation = [(color_params["yellow_min_saturation"], 1, COLOR_YELLOW),
+                             (color_params["green_min_saturation"], 1, COLOR_GREEN)]
+
+        # Draw the hue and saturation histograms
         ax = fig.add_subplot(gs_bl[1])
-        hist_with_cutoffs(ax, hue, cutoffs_hue, "hue (deg)", xlim=(0, 180))
+        hist_with_cutoffs(ax, hue, cutoffs_hue, "hue (deg)", ranges=ranges_hue,
+                          xlim=(0, 180))
         ax = fig.add_subplot(gs_bl[2])
         hist_with_cutoffs(ax, saturation, cutoffs_saturation, "saturation",
-                          xlim=(0, 1))
+                          ranges=ranges_saturation, xlim=(0, 1))
 
         # Bottom right: ES intensity in the expanded ROI, cutoff, spot medians, stats
         gs_br = gs[1, 1].subgridspec(2, 1, hspace=0.5)

@@ -25,7 +25,7 @@ import pandas as pd
 import skimage as sk
 
 import arafromtop.calibration as ara_cal
-import arafromtop.color_classification as ara_col
+import arafromtop.color_classification as ara_col # import importlib; importlib.reload(ara_col)
 import arafromtop.luminescence as ara_lum
 import arafromtop.plant_rois as ara_plant
 import arafromtop.plotting as ara_plot
@@ -59,11 +59,11 @@ class Phase4Config:
     min_size_wholeplant: int = 400 # XXX
 
     # Colour classification (HSV cutoffs, see ara_col.classify_hsv)
-    yellow_hue_range: tuple = (52, 72)  # hue (deg) counted as yellow, [low, high)
+    yellow_hue_range: tuple = (0, 72)  # hue (deg) counted as yellow, [low, high); old: (52, 72)
     green_hue_range: tuple = (72, 142)  # hue (deg) counted as green, [low, high)
-    yellow_min_saturation: float = 0.33  # minimal saturation (0-1) for yellow
+    yellow_min_saturation: float = 0.20  # minimal saturation (0-1) for yellow; old: 0.33
     green_min_saturation: float = 0.33  # minimal saturation (0-1) for green
-    min_value: int = 25  # minimal brightness, max(R, G, B) (0-255)
+    min_value: int = 25  # minimal brightness, max(R, G, B) (0-255); old: 25
     morph_size: int = 3  # side of the square to open/close the yellow mask (0 = off)
 
     # Luminescence: cutoff = mode + max(n_sigma*sigma_below, n_sigma*min_sigma_frac*mode);
@@ -235,8 +235,10 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         min_size_wholeplant=config4.min_size_wholeplant)
         # plt.imshow(labelmask)
         
-    mask_green, mask_yellow = ara_col.classify_hsv(img_rgb, labelmask > 0,
-                                                   **config4.color_params())
+    # Apply cutoffs to get green and yellow plant area masks
+    mask_green, mask_yellow = ara_col.classify_hsv(img_rgb, labelmask > 0, config4)
+        # plt.imshow(img_bright); plt.contour(mask_green)
+        # plt.imshow(img_rgb); plt.contour(mask_yellow, colors='white')
 
     # Luminescence (if an ES image is available)
     lum_res, lum_disp = None, None
