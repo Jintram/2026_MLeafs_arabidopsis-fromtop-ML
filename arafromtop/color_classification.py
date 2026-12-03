@@ -33,21 +33,26 @@ def classify_hsv(img_rgb, plant_mask,
         # _ = plt.hist(img_hsv[:,:,0][plant_mask], bins=180)  # debug
 
     # Apply the cutoffs within the plant
-    mask_yellow = \
-        (img_hsv[:,:,2] >= min_value/255) & \
-        (img_hsv[:,:,1] >= yellow_min_saturation) & \
-        (img_hsv[:,:,0] >= yellow_hue_range[0]/360) & (img_hsv[:,:,0] < yellow_hue_range[1]/360) 
-    mask_green = \
-        (img_hsv[:,:,2] >= min_value/255) & \
-        (img_hsv[:,:,1] >= green_min_saturation) & \
-        (img_hsv[:,:,0] >= green_hue_range[0]/360) & (img_hsv[:,:,0] < green_hue_range[1]/360) 
-        
+    mask_yellow = (
+        (plant_mask) & 
+        (img_hsv[:,:,2] >= min_value/255) & 
+        (img_hsv[:,:,1] >= yellow_min_saturation) & 
+        (img_hsv[:,:,0] >= yellow_hue_range[0]/360) & (img_hsv[:,:,0] < yellow_hue_range[1]/360)
+    )
+    mask_green = (
+        (plant_mask) & 
+        (img_hsv[:,:,2] >= min_value/255) & 
+        (img_hsv[:,:,1] >= green_min_saturation) & 
+        (img_hsv[:,:,0] >= green_hue_range[0]/360) & (img_hsv[:,:,0] < green_hue_range[1]/360)         
+    )
 
     # Smooth the yellow mask (open, then close) 
     if morph_size > 0:
         footprint = np.ones((morph_size, morph_size), dtype=bool)
         mask_yellow_morph = ndi.binary_opening(mask_yellow, structure=footprint)
         mask_yellow_morph = ndi.binary_closing(mask_yellow_morph, structure=footprint)
+    else: 
+        mask_yellow_morph = mask_yellow
 
     # Final mask; green & yellow disjoint, within plant
     mask_yellow_final = mask_yellow_morph & plant_mask
