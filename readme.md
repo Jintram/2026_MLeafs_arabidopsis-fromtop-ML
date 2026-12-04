@@ -118,8 +118,8 @@ The settings used for phase 4 are saved in `postprocessed/config_used.json`.
 - **Use existing annotations in tif format**: convert them with `dev/helpers/convert_tifs_to_npy.py`, and make sure
   that the filename is `<original-name>_tile_seg.npy`.
 
-### Things to do still
+## To do
 
-- Organize the training data
-- Train again (use better LR schedule, like root project)
-- Put the model online in a more appropriate database
+- **Training data**: organize the annotated images.
+- **Network**: train again, with a better learning rate schedule (as in the Arabidopsis root project). And journal the training process.
+- **Model file**: put it online in a more appropriate database than SURFdrive.
