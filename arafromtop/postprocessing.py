@@ -322,7 +322,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
             path_pdf = os.path.join(dir_plants, f"{plant_row['position']}.pdf")
             ara_plot.plot_plant_detail(
                 image_name, img_bright, img_rgb, labelmask, labelmask_expanded,
-                mask_yellow, lum_data, plant_row, path_pdf, config4
+                mask_green, mask_yellow, lum_data, plant_row, path_pdf, config4
                 )
 
     return plants_df, row_image_summary

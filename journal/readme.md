@@ -12,14 +12,15 @@
 - [X] Write the proof of principle script into a pipeline
     - [X] First, fix the last part, the plotting section, of `pipelineclean_phase4_postprocessing.py`, as it is misbehaving with label colors
     - [X] Continue making pipeline using Claude
-    - [ ] Check Claude-generated code
-        
-        CURRENTLY I'M GOING THROUGH THE CODE, 
-        CONTINUE AT `arafromtop/postprocessing.py`
-        (line 241)
-       
-        ---> NOW CHECKING OUT
-        (just finished analyse_luminescence() / arafromtop/luminescence.py)
+    - [X] Check Claude-generated code
+    - [ ] Check some left-over Claude-generated code
+        - [ ] Plots weren't extensively checked
+        - [ ] Calibration code wasn't extensively checked 
+            - (needs to be updated later anyways)
+        - [ ] CLI interface hasn't been human-checked
+    - [ ] Create `if main:` parts that allow calling
+    directly from CLI
+
         
         
 - [ ] Current PNGs are 8-bit, clipped, possibly gamma-encoded, and have no exposure metadata. Perhaps there exists 16 bit raw data? Are there issues with using those? Also it would be good to have access to metadata.
