@@ -51,8 +51,12 @@ conda activate ara-fromtop
 python cli_phase3_segmentation.py example_input example_output --model_checkpoint_to_load models/modelUNet20260524_2309__trained12h04m.pth
 ```
 
-This works as is on a Mac with Apple Silicon. On other computers, add `--target_device cuda` (NVIDIA graphics card)
-or `--target_device cpu` (always works, but slower).
+This works as is on a Mac with Apple Silicon. On other computers, add one of these to the command:
+- With an NVIDIA graphics card: `--target_device cuda`
+- Without one (slower, 1-2 minutes per image): `--target_device cpu --tile_size 1024 --batch_size 1`
+
+If the script stops because it runs out of memory, also add `--tile_size 1024 --batch_size 1`.
+This processes the image in parts, and gives practically the same result.
 
 **2. Measure the plants (phase 4):**
 

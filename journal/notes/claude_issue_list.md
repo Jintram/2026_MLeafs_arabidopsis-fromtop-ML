@@ -28,3 +28,4 @@
 - [Segmentation] 21 DPI C01 tray6, plant D4: a pale rectangular object (tag?) touching the leaves is partly segmented as plant, and partly classified as yellow → area and yellow % too high. Check other plants for the same.
 - [`pipelineclean_phase3_example_arabtop.py`] Uses `outputdirectory`, but the installed `cheeky_cells` has renamed this `Phase3Config` field to `segmentation_dir` → the runner gives an error. (Fixed, also in `cli_phase3_segmentation.py`.)
 - [`pipelineclean_phase1_…`, `pipelineclean_phase2_…` (both)] Same problem: `outputdirectory` is now `training_dir` in the installed `cheeky_cells`; phase 2 also uses `lr_schedule_step_len`, which no longer exists → these runners give an error.
+- [Phase 3] `--target_device cpu` on a whole image is killed (out of memory, even with 36 GB) → use `--tile_size 1024 --batch_size 1` (plant areas differ ≤ 0.004%).
