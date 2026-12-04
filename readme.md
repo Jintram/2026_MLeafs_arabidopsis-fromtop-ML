@@ -32,6 +32,9 @@ cd /path/to/2026_MLeafs_arabidopsis-fromtop-ML
 conda env create -f environment.yml
 ```
 
+*Technical note: This environment.yml also contains a link to the custom-written
+[cheeky_cells](https://github.com/Jintram/Cheeky-cells) repository, which will be installed automatically (version is locked).*
+
 **4. Download the trained network** from [SURFdrive](https://surfdrive.surf.nl/s/x2WJs69xiTKZkiX)
 (`modelUNet20260524_2309__trained12h04m.pth`, 124 MB), and put the file in the folder `models/` of this repository.
 
