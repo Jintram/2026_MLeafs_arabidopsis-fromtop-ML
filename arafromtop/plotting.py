@@ -75,7 +75,7 @@ def label_positions(ax, labelmask, position_names, cmap):
 
 
 def plot_image_overview(title, img_bright, labelmask, labelmask_expanded, position_names,
-                        yellow_mask, lum_data, lum_disp, path_pdf, dpi=1200):
+                        yellow_mask, lum_data, lum_disp, path_pdf, resolution):
     """Save a 3-panel overview: RGB + ROIs, label mask, luminescence on grey RGB."""
 
     # One colour per tray position
@@ -115,7 +115,7 @@ def plot_image_overview(title, img_bright, labelmask, labelmask_expanded, positi
         for ax in axs:
             ax.set_xticks([]); ax.set_yticks([])
         fig.tight_layout()
-        fig.savefig(path_pdf, dpi=dpi)
+        fig.savefig(path_pdf, dpi=resolution)
         plt.close(fig)
 
 ################################################################################
@@ -153,7 +153,7 @@ def hist_with_cutoffs(ax, values, cutoffs, xlabel, ranges=(), bins=100, xlim=Non
 
 def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, labelmask_expanded,
                       mask_yellow, color_params, lum_data, lum_disp, plant_row, path_pdf,
-                      margin=30, dpi=300):
+                      resolution, margin=30):
     """Save a 4-panel per-plant figure: RGB / luminescence crops (top), statistics (bottom).
 
     `color_params` holds the HSV cutoffs (config4.color_params()), drawn in the histograms.
@@ -257,5 +257,5 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, labelm
                             else f"{k}: {plant_row[k]}" for k in keys)
             ax_txt.text(0, 1, txt, va="top", family="monospace", fontsize=4.5)
 
-        fig.savefig(path_pdf, dpi=dpi)
+        fig.savefig(path_pdf, dpi=resolution)
         plt.close(fig)

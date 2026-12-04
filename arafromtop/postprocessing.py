@@ -80,8 +80,8 @@ class Phase4Config:
     save_npz: bool = True
     save_overview_pdf: bool = True
     save_plant_pdfs: bool = False
-    dpi: int = 1200
-    dpi_plant: int = 300
+    resolution_overview: int = 1200  # of the overview PDF (dots per inch)
+    resolution_plant: int = 300  # of the per-plant PDFs (dots per inch)
 
     def resolve(self, path):
         """Resolve a path relative to the repo root (absolute paths are kept)."""
@@ -295,28 +295,43 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
 
     # Save masks (all in the RGB frame)
     if config4.save_npz:
-        extra = {
-            "spot_lbl": lum_data["spot_lbl"]
-            } if lum_data is not None else {}
+        
+        # Only if available: luminescence spot labels
+        selected_lum_data = (
+            {"spot_lbl": lum_data["spot_lbl"]}
+            if lum_data is not None else {}
+        )
+        
+        # Save
         np.savez_compressed(out_base + "_proc.npz", labelmask=labelmask,
                             labelmask_expanded=labelmask_expanded,
-                            mask_yellow=mask_yellow, **extra)
+                            mask_yellow=mask_yellow, **selected_lum_data)
 
     # Plots
+    
     if config4.save_overview_pdf:
-        ara_plot.plot_image_overview(image_name, img_bright, labelmask, labelmask_expanded,
-                                     position_names, mask_yellow, lum_data, img_lum_aligned_bgcorr,
-                                     out_base + "_overview.pdf", config4.dpi)
+
+        # Overview plot of the analyzed image
+        ara_plot.plot_image_overview(
+            image_name, img_bright, labelmask, labelmask_expanded,
+            position_names, mask_yellow, lum_data, img_lum_aligned_bgcorr,
+            out_base + "_overview.pdf", config4.resolution_overview
+            )
+        
     if config4.save_plant_pdfs:
-        dir_plants = os.path.join(os.path.dirname(out_base), "per_plant", os.path.basename(out_base))
+
+        # Plant-specific output directory
+        dir_plants = os.path.join(os.path.dirname(out_base), "per_plant", os.path.basename(out_base))        
         os.makedirs(dir_plants, exist_ok=True)
+
+        # Generate plots
         for _, plant_row in plants_df[plants_df["plant_present"]].iterrows():
             ara_plot.plot_plant_detail(image_name, plant_row["label"], img_bright, img_rgb,
                                        labelmask, labelmask_expanded, mask_yellow,
                                        config4.color_params(), lum_data,
                                        img_lum_aligned_bgcorr, plant_row,
                                        os.path.join(dir_plants, f"{plant_row['position']}.pdf"),
-                                       dpi=config4.dpi_plant)
+                                       resolution=config4.resolution_plant)
 
     return plants_df, row_image_summary
 
@@ -328,7 +343,14 @@ def get_list_segfiles(config4):
     """All segmentation files under dir_seg, relative to it, sorted."""
 
     # get all sample seg files
-    list_segfiles = sorted(glob.glob(config4.glob_pattern, root_dir=config4.dir_seg, recursive=True))
+    list_segfiles = \
+        sorted(
+            glob.glob(
+                config4.glob_pattern, 
+                root_dir=config4.dir_seg, 
+                recursive=True
+                )
+            )
     
     return list_segfiles
 
@@ -375,8 +397,12 @@ def process_directory(config4, max_files=None):
         try:
                         
             # process sample, collect per-plant and per-image data
-            plants_df, row_image_summary = process_single_file(
-                relpath_segfile, config4, seedmask_positions, position_names, matrix_lum_to_rgb)
+            plants_df, row_image_summary = \
+                process_single_file(
+                    relpath_segfile, config4, 
+                    seedmask_positions, position_names, 
+                    matrix_lum_to_rgb
+                    )
 
             # track results
             all_plants.append(plants_df)            
