@@ -131,7 +131,7 @@ The settings used for phase 4 are saved in `postprocessed/config_used.json`.
 ## LLM attribution
 
 Parts of this repository were written with the assistance of a large language model (Claude Opus 5.5, Anthropic), used
-for writing, editing and refactoring code, and for documentation. The instructions given to Claude are in
+for writing, editing and refactoring code, and for documentation. General guidelines given to Claude are in
 [claude.md](claude.md).
 
 The analysis was designed by the authors. Claude was used to expand it into a pipeline, of which the code was thoroughly
