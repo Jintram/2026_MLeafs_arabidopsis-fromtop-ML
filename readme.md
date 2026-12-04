@@ -61,8 +61,10 @@ This processes the image in parts, and gives practically the same result.
 **2. Measure the plants (phase 4):**
 
 ```bash
-python cli_phase4_postprocessing.py example_input example_output
+python cli_phase4_postprocessing.py example_input example_output --save_plant_pdfs True
 ```
+
+With `--save_plant_pdfs True`, you also get a plot of each plant. Leave it out if you don't need these.
 
 **3. Look at the results** in `example_output/`:
 
@@ -71,6 +73,7 @@ python cli_phase4_postprocessing.py example_input example_output
 | `postprocessed/results_plants.csv` | measurements, one row per plant |
 | `postprocessed/results_images.csv` | summary, one row per image, including any errors |
 | `postprocessed/*_overview.pdf` | plot per image: check here whether the plants were found correctly |
+| `postprocessed/per_plant/` | plots per plant (`A1.pdf` to `D4.pdf`), in one folder per image |
 | `plots/` | plots of the segmentation (phase 3) |
 
 ## Run it on your own images
@@ -83,11 +86,13 @@ Use the same two commands, with your own input and output folder. Use the same t
 - The images should be taken with the same camera setup as the example, because the positions of the plants in the
   tray and the alignment of the two cameras are fixed (see `calibration_data/`).
 - Existing results in the output folder are overwritten.
+- You can run the scripts from any folder by giving their full path, e.g.
+  `python /path/to/2026_MLeafs_arabidopsis-fromtop-ML/cli_phase3_segmentation.py my_images my_output`.
 
 ## Change the settings
 
-Add `--<name> <value>` to a command to change a setting. For example, to also make a plot of each plant, and
-change which hues count as yellow:
+Add `--<name> <value>` to a command to change a setting, like `--save_plant_pdfs True` above. You can add more than
+one. For example, to also change which hues count as yellow:
 
 ```bash
 python cli_phase4_postprocessing.py example_input example_output --save_plant_pdfs True --yellow_hue_range "(0, 60)"

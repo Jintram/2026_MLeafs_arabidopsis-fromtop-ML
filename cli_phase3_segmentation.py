@@ -16,6 +16,7 @@ Code based on pipelineclean_phase3_example_arabtop.py, adapted by Claude Opus 5.
 # Libraries
 
 import sys
+from pathlib import Path
 
 from matplotlib.colors import ListedColormap
 
@@ -27,8 +28,8 @@ import arafromtop.cli_helpers as ara_cli
 # %% ###########################################################################
 # Configuration
 
-# Model used, unless --model_checkpoint_to_load is given
-CURRENT_MODEL = 'models/modelUNet20260524_2309__trained12h04m.pth'
+# Model used, unless --model_checkpoint_to_load is given (path relative to this script)
+CURRENT_MODEL = str(Path(__file__).parent / 'models/modelUNet20260524_2309__trained12h04m.pth')
 
 # Colormap for display of annotation
 custom_colormap_mpl = ListedColormap([
