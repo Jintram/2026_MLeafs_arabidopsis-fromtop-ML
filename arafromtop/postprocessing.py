@@ -182,27 +182,36 @@ def measure_plants(image_name, labelmask, position_names, mask_green, mask_yello
 
     # Now go over the plants
     rows = []
-    for lbl, position in position_names.items():
-        # lbl, position = 1, position_names[1]  # debug
+    for lbl_plant, position in position_names.items():
+        # lbl_plant, position = 1, position_names[1]  # debug
         
         # Plant area properties (eg plant, yellow, green, position)
-        prop = props.get(lbl)
-        plant_area = int(prop.area) if prop else 0
-        unclassified_area_px = plant_area - int(perplant_green_px[lbl]) - int(perplant_yellow_px[lbl])
-        yellow_pct = 100 * perplant_yellow_px[lbl] / plant_area if plant_area else np.nan
-        row = {"image": image_name, **meta, "position": position, "label": lbl,
+        prop = props.get(lbl_plant)
+        plant_area_px = int(prop.area) if prop else 0
+        unclassified_area_px = plant_area_px - int(perplant_green_px[lbl_plant]) - int(perplant_yellow_px[lbl_plant])
+        yellow_pct = 100 * perplant_yellow_px[lbl_plant] / plant_area_px if plant_area_px else np.nan
+        row = {"image": image_name, **meta, "position": position, "label": lbl_plant,
                "plant_present": prop is not None, 
-               "plant_area_px": plant_area,
-               "green_area_px": int(perplant_green_px[lbl]), 
-               "yellow_area_px": int(perplant_yellow_px[lbl]),
+               "plant_area_px": plant_area_px,
+               "green_area_px": int(perplant_green_px[lbl_plant]), 
+               "yellow_area_px": int(perplant_yellow_px[lbl_plant]),
                "unclassified_area_px": unclassified_area_px,
                "yellow_pct": yellow_pct,
                "centroid_x": prop.centroid[1] if prop else np.nan,
                "centroid_y": prop.centroid[0] if prop else np.nan}
 
-        # Luminescence stats (NaN when the plant is absent or there is no ES image)
+        # If lum data is available ..
         if lum_data is not None and prop is not None:
-            row.update(ara_lum.measure_plant_lum(lum_data, lbl, plant_area))
+            
+            # .. calculate luminescence stats per plant
+            plant_lum_stats = \
+                ara_lum.measure_plant_lum(
+                    lum_data, lbl_plant, plant_area_px
+                )            
+            # And add to current data row
+            row.update(plant_lum_stats)
+
+        # Append current data to the list of plants            
         rows.append(row)
 
     plants_df = pd.DataFrame(rows)
@@ -214,7 +223,7 @@ def measure_plants(image_name, labelmask, position_names, mask_green, mask_yello
 
 def process_single_file(relpath_segfile, config4, seedmask_positions, position_names,
                         matrix_lum_to_rgb):
-    """Process one segmentation file; return (plants_df, image_row)."""
+    """Process one segmentation file; return (plants_df, row_image_summary)."""
 
     # Get relevant relative and absolute paths
     rel_rgb = relpath_segfile.replace("_seg.npz", ".png")
@@ -256,14 +265,23 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
         lum_data, img_lum_aligned_bgcorr = None, None
         image_lum_stats = {"lum_available": False}
         
-    # Tables
-    plants_df = measure_plants(image_name, labelmask, position_names, mask_green, mask_yellow,
-                               lum_data)
-    image_row = {"image": image_name, **parse_sample_name(image_name),
-                 "path_rgb": path_rgb, "path_lum": path_lum,
-                 "n_plants": int(plants_df["plant_present"].sum()),
-                 **image_lum_stats,
-                 "status": "ok", "error": ""}
+    # Compile per-plant information
+    plants_df = measure_plants(
+        image_name, labelmask, position_names,
+        mask_green, mask_yellow, lum_data
+        )
+    
+    # Compile whole-image related information
+    row_image_summary = {
+        "image": image_name,
+        **parse_sample_name(image_name),
+        "path_rgb": path_rgb,
+        "path_lum": path_lum,
+        "n_plants": int(plants_df["plant_present"].sum()),
+        **image_lum_stats,
+        "status": "ok",
+        "error": "",
+    }
 
     # Save masks
     if config4.save_npz:
@@ -286,7 +304,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
                                        os.path.join(dir_plants, f"{plant_row['position']}.pdf"),
                                        dpi=config4.dpi_plant)
 
-    return plants_df, image_row
+    return plants_df, row_image_summary
 
 ################################################################################
 # %% Batch
@@ -343,12 +361,12 @@ def process_directory(config4, max_files=None):
         try:
                         
             # process sample, collect per-plant and per-image data
-            plants_df, image_row = process_single_file(relpath_segfile, config4, seedmask_positions,
-                                                       position_names, matrix_lum_to_rgb)
+            plants_df, row_image_summary = process_single_file(
+                relpath_segfile, config4, seedmask_positions, position_names, matrix_lum_to_rgb)
 
             # track results
             all_plants.append(plants_df)            
-            all_images.append(image_row)
+            all_images.append(row_image_summary)
             
         except Exception as e:
             
@@ -356,9 +374,12 @@ def process_directory(config4, max_files=None):
             traceback.print_exc()
             
             # set the result to error summary
-            image_row = {"image": os.path.basename(relpath_segfile), "status": "error",
-                         "error": repr(e)}
-            all_images.append(image_row)        
+            row_image_summary = {
+                "image": os.path.basename(relpath_segfile),
+                "status": "error",
+                "error": repr(e),
+            }
+            all_images.append(row_image_summary)        
 
     # Create and save combined tables 
     plants_df = pd.concat(all_plants, ignore_index=True) if all_plants else pd.DataFrame()

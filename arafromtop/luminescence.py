@@ -181,17 +181,18 @@ def process_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
 # %% Statistics
 
 
-def measure_plant_lum(lum_data, plant_label, plant_area_px):
+def measure_plant_lum(lum_data, lbl_plant, plant_area_px):
     """Luminescence statistics for one (present) plant, from `process_luminescence` output."""
-
-    # TO DO: human check this
 
     # Pixels in the expanded ROI of this plant (1-D arrays); spots are split at ROI
     # boundaries, so all spots in the ROI belong to this plant
-    roi = lum_data["labelmask_expanded"] == plant_label
-    roi_spot_lbl = lum_data["spot_lbl"][roi]
-    roi_lum = lum_data["img_lum_aligned"][roi]
-    roi_lum_bgcorr = lum_data["img_lum_aligned_bgcorr"][roi]
+    mask_plant = lum_data["labelmask_expanded"] == lbl_plant
+    roi_spot_lbl = lum_data["spot_lbl"][mask_plant]
+    roi_lum = lum_data["img_lum_aligned"][mask_plant]
+    roi_lum_bgcorr = lum_data["img_lum_aligned_bgcorr"][mask_plant]
+        # plt.imshow(mask_plant)
+        # plt.imshow(lum_data["labelmask_expanded"])
+        # plt.imshow(lum_data["spot_lbl"])
 
     # Spots of this plant, and the intensities of all their pixels
     spot_ids = np.unique(roi_spot_lbl[roi_spot_lbl > 0])
