@@ -1,0 +1,40 @@
+{
+  "dir_seg": "examples_output_frozenlowres/segfiles/",
+  "dir_rgb": "example_input",
+  "dir_lum": "example_input",
+  "dir_output": "examples_output_frozenlowres/postprocessed/",
+  "glob_pattern": "**/*_seg.npz",
+  "seed_mask_path": "calibration_data/seedmask_positions.png",
+  "position_names_path": "calibration_data/seedmask_positions.csv",
+  "transform_path": "calibration_data/tf_lum_to_rgb.npy",
+  "calib_lum_path": "calibration_data/Calibration16tray\u00a7004_TopESLive_2023-10-02T12-44-33.png",
+  "calib_rgb_path": "calibration_data/Calibration16tray\u00a7004_TopRGB_2023-10-02T12-44-33.png",
+  "plant_classlabel": 2,
+  "dilation_radius": 10,
+  "min_size_cluster": 600,
+  "min_size_wholeplant": 400,
+  "yellow_hue_range": [
+    0,
+    72
+  ],
+  "green_hue_range": [
+    72,
+    142
+  ],
+  "yellow_min_saturation": 0.2,
+  "green_min_saturation": 0.33,
+  "min_value": 25,
+  "morph_size": 3,
+  "n_sigma": 5,
+  "min_sigma_frac": 0.1,
+  "min_spot_size": 1,
+  "max_spot_size": 1750,
+  "exclude_oversized": false,
+  "assign_radius": 15,
+  "gamma": 0.5,
+  "save_npz": true,
+  "save_overview_pdf": true,
+  "save_plant_pdfs": true,
+  "resolution_overview": 300,
+  "resolution_plant": 100
+}

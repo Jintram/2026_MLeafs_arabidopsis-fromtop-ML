@@ -1,0 +1,19 @@
+segmentation_dir: examples_output_frozenlowres
+nr_classes: 3
+nr_channels_input: 3
+model_checkpoint_to_load: models/modelUNet20260524_2309__trained12h04m.pth
+bg_percentile: 10
+data_path_input: example_input
+fn_specific_preprocessing: null
+fn_plotting: <callable cheeky_cells.plotting.plotting.plot_overlay_n_pred>
+autorescale: true
+tile_size: null
+tile_overlap: 64
+batch_size: 8
+target_device: mps
+cmap_custom: <callable matplotlib.colors.<matplotlib.colors.ListedColormap object
+  at 0x310f82a80>>
+DPI_plots: 150
+extraplottingparams:
+  mylinewidths: 0.01
+save_images: false

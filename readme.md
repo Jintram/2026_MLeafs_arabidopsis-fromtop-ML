@@ -79,6 +79,9 @@ With `--save_plant_pdfs True`, you also get a plot of each plant. Leave it out i
 | `postprocessed/per_plant/` | plots per plant (`A1.pdf` to `D4.pdf`), in one folder per image |
 | `plots/` | plots of the segmentation (phase 3) |
 
+To see what the results should look like, see [examples_output_frozenlowres/](examples_output_frozenlowres/). Its plots
+have a low resolution to save space; yours will be sharper.
+
 ## Run it on your own images
 
 Use the same two commands, with your own input and output folder. Use the same two folders for both phases.
