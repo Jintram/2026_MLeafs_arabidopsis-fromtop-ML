@@ -1,0 +1,36 @@
+# Conda environment for all phases of this pipeline.
+# Based on the cheeky-all environment (see the Cheeky-cells readme), plus OpenCV (phase 4).
+#
+#   conda env create -f environment.yml
+
+name: ara-fromtop
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pip
+  - git             # to download Cheeky-cells (below)
+  # General
+  - numpy
+  - pandas
+  - scipy
+  - scikit-image<2  # 2.0 removes a parameter used in plant_rois.py
+  - matplotlib
+  - seaborn
+  - pillow
+  - imageio
+  - nd2
+  - openpyxl
+  - pyyaml
+  # Segmentation (phase 2 and 3)
+  - pytorch
+  - torchvision
+  # Annotation (phase 1)
+  - napari
+  - pyqt
+  # Postprocessing (phase 4)
+  - opencv
+  # Cheeky-cells, fixed to the version this pipeline was tested with
+  - pip:
+      - git+https://github.com/Jintram/Cheeky-cells.git@86dfac6745ba8fbd49d7f07dc5af470d46dc87fd

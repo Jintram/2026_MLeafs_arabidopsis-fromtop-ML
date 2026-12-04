@@ -1,19 +1,110 @@
 
+# Arabidopsis rosettes: segmentation and quantification
 
+This pipeline takes top-view images of trays with (up to) 16 Arabidopsis plants, and determines per plant:
+the area, the green and yellow area, and the bacterial luminescence.
 
-### Prerequisites
+It uses two steps:
+- **Phase 3, segmentation**: a trained neural network (U-Net) finds the plants in the RGB images.
+- **Phase 4, postprocessing**: measures each plant, and makes tables and plots.
 
-Make sure that https://github.com/Jintram/Cheeky-cells is installed.
+(Phases 1 and 2 are only needed to retrain the network, see [Advanced](#advanced).)
 
-### How to convert tif files to npy files for training
+## Installation
 
-1. Use `dev/helpers/convert_tifs_to_npy.py` to convert to npy.
-2. Make sure that the filename is `<original-name>_tile_seg.npy`.
+You only need to do this once.
 
+**1. Install conda**, if you don't have it yet
+(see [these instructions](https://www.biodsc.nl/posts/installing_conda_python.html#how-to-install-conda)).
 
-The model parameters (.pth file) can be downloaded from:
-- https://surfdrive.surf.nl/s/x2WJs69xiTKZkiX
+**2. Download this repository**: click the green "<> Code" button on GitHub, choose "Download ZIP" and unzip it.
+Or use git:
 
+```bash
+git clone https://github.com/Jintram/2026_MLeafs_arabidopsis-fromtop-ML.git
+```
+
+**3. Install the required software.** Open a terminal, go to the folder of this repository, and create the
+conda environment (this can take a few minutes):
+
+```bash
+cd /path/to/2026_MLeafs_arabidopsis-fromtop-ML
+conda env create -f environment.yml
+```
+
+**4. Download the trained network** from [SURFdrive](https://surfdrive.surf.nl/s/x2WJs69xiTKZkiX)
+(`modelUNet20260524_2309__trained12h04m.pth`, 124 MB). Make a folder `models` in this repository, and put the file there.
+
+## Run the example
+
+The folder `example_input/` holds images of two trays. In the terminal, go to the folder of this repository
+and activate the environment:
+
+```bash
+cd /path/to/2026_MLeafs_arabidopsis-fromtop-ML
+conda activate ara-fromtop
+```
+
+**1. Segment the images (phase 3):**
+
+```bash
+python cli_phase3_segmentation.py example_input example_output --model_checkpoint_to_load models/modelUNet20260524_2309__trained12h04m.pth
+```
+
+This works as is on a Mac with Apple Silicon. On other computers, add `--target_device cuda` (NVIDIA graphics card)
+or `--target_device cpu` (always works, but slower).
+
+**2. Measure the plants (phase 4):**
+
+```bash
+python cli_phase4_postprocessing.py example_input example_output
+```
+
+**3. Look at the results** in `example_output/`:
+
+| File or folder | Contents |
+|---|---|
+| `postprocessed/results_plants.csv` | measurements, one row per plant |
+| `postprocessed/results_images.csv` | summary, one row per image, including any errors |
+| `postprocessed/*_overview.pdf` | plot per image: check here whether the plants were found correctly |
+| `plots/` | plots of the segmentation (phase 3) |
+
+## Run it on your own images
+
+Use the same two commands, with your own input and output folder. Use the same two folders for both phases.
+
+- Put the RGB and luminescence images together in the input folder. Their names should be the same, except for
+  `TopRGB` and `TopES`. Use names like those in `example_input/`, because the sample information is read from them.
+- Images without a luminescence image are also processed, but without the luminescence measurements.
+- The images should be taken with the same camera setup as the example, because the positions of the plants in the
+  tray and the alignment of the two cameras are fixed (see `calibration_data/`).
+- Existing results in the output folder are overwritten.
+
+## Change the settings
+
+Add `--<name> <value>` to a command to change a setting. For example, to also make a plot of each plant, and
+change which hues count as yellow:
+
+```bash
+python cli_phase4_postprocessing.py example_input example_output --save_plant_pdfs True --yellow_hue_range "(0, 60)"
+```
+
+You can find all settings, with their default values, here:
+- **Phase 4**: `Phase4Config`, at the top of [arafromtop/postprocessing.py](arafromtop/postprocessing.py).
+- **Phase 3**: `Phase3Config`, in [Cheeky-cells](https://github.com/Jintram/Cheeky-cells/blob/main/cheeky_cells/orchestrators/orchestrate_phase3_clean.py).
+  You normally don't need to change these.
+
+The settings used for phase 4 are saved in `postprocessed/config_used.json`.
+
+## Advanced
+
+- **Run from Python**: `pipelineclean_phase3_example_arabtop.py` and `pipelineclean_phase4_postprocessing.py` are
+  versions to run interactively (e.g. in VS Code). Adjust the paths in these files first.
+- **Retrain the network**: annotate images with `pipelineclean_phase1_example_arabtop.py` (phase 1), and train with
+  `pipelineclean_phase2_example_arabtop.py` (phase 2). These scripts still need to be updated to the current version
+  of [Cheeky-cells](https://github.com/Jintram/Cheeky-cells), which also explains both phases.
+- **Use existing annotations in tif format**: convert them with `dev/helpers/convert_tifs_to_npy.py`, and make sure
+  that the filename is `<original-name>_tile_seg.npy`.
 
 ### Things to do still
 
