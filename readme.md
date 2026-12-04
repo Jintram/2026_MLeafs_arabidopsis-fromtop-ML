@@ -122,4 +122,4 @@ The settings used for phase 4 are saved in `postprocessed/config_used.json`.
 
 - Organize the training data
 - Train again (use better LR schedule, like root project)
-- Put the model online
+- Put the model online in a more appropriate database
