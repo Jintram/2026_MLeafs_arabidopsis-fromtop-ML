@@ -10,8 +10,6 @@ import numpy as np
 from matplotlib.colors import ListedColormap
 import skimage as sk
 
-import arafromtop.plant_rois as ara_plant
-
 ################################################################################
 # %% Style
 
@@ -28,7 +26,7 @@ FIG_RC = {"font.size": 6, "font.family": "Arial", "image.composite_image": False
 TEXT_BBOX = dict(facecolor="black", edgecolor="none", boxstyle="square,pad=0.2", alpha=.5)
 
 
-def cmap_positions(n_positions=16, min_brightness=0.6, seed=0):
+def cmap_positions(n_positions, min_brightness=0.6, seed=0):
     """Colormap with one fixed colour per tray position (index 0 = black)."""
     rng = np.random.default_rng(seed)
     colors = np.zeros((n_positions + 1, 3))
@@ -64,21 +62,24 @@ def show_lum(ax, lum_disp, vmax=None):
     ax.imshow(lum_disp, cmap="magma", vmin=0, vmax=vmax, interpolation="nearest")
 
 
-def label_positions(ax, labelmask, cmap):
-    """Write the tray position (A1..D4) at the top-left of each plant."""
+def label_positions(ax, labelmask, position_names, cmap):
+    """Write the tray position (e.g. A1) at the top-left of each plant."""
     for prop in sk.measure.regionprops(labelmask):
         ytop, xleft = prop.bbox[:2]
-        ax.text(xleft, ytop, ara_plant.grid_mapping(prop.label), color=cmap(prop.label),
+        ax.text(xleft, ytop, position_names[prop.label], color=cmap(prop.label),
                 fontsize=4, ha="center", va="center", bbox=TEXT_BBOX)
 
 ################################################################################
 # %% Per-image overview
 
 
-def plot_image_overview(title, img_bright, labelmask, yellow_mask, lum_res, lum_disp,
-                        path_pdf, dpi=1200):
+def plot_image_overview(title, img_bright, labelmask, position_names, yellow_mask, lum_res,
+                        lum_disp, path_pdf, dpi=1200):
     """Save a 3-panel overview: RGB + ROIs, label mask, luminescence on grey RGB."""
-    cmap = cmap_positions()
+
+    # One colour per tray position
+    max_label = max(position_names)
+    cmap = cmap_positions(max_label)
 
     with plt.rc_context(FIG_RC):
         fig, axs = plt.subplots(1, 3, figsize=(18 / 2.54, 8.5 / 2.54))
@@ -91,11 +92,11 @@ def plot_image_overview(title, img_bright, labelmask, yellow_mask, lum_res, lum_
             contour_labels(axs[0], lum_res["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
         # Yellow outline after the plant outline (on top); per plant, for speed
         contour_labels(axs[0], labelmask * yellow_mask, COLOR_YELLOW_CONTOUR, 0.05)
-        label_positions(axs[0], labelmask, cmap)
+        label_positions(axs[0], labelmask, position_names, cmap)
 
         # Panel 2: label mask, colours fixed per tray position
-        axs[1].imshow(labelmask, cmap=cmap, vmin=0, vmax=16, interpolation="nearest")
-        label_positions(axs[1], labelmask, cmap)
+        axs[1].imshow(labelmask, cmap=cmap, vmin=0, vmax=max_label, interpolation="nearest")
+        label_positions(axs[1], labelmask, position_names, cmap)
 
         # Panel 3: luminescence (warped to the RGB frame) with the ROI contours
         if lum_res is not None:
@@ -165,7 +166,7 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
     with plt.rc_context(FIG_RC):
         fig = plt.figure(figsize=(16 / 2.54, 16 / 2.54))
         gs = fig.add_gridspec(2, 2, height_ratios=[1.2, 1])
-        fig.suptitle(f"{title} — {ara_plant.grid_mapping(plant_label)}")
+        fig.suptitle(f"{title} — {plant_row['position']}")
 
         # Top left: RGB crop with plant contour, yellow tissue (red outline), expanded ROI
         ax = fig.add_subplot(gs[0, 0])

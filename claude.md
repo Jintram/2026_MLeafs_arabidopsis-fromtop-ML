@@ -6,7 +6,7 @@
 - `legacy/` and `dev/` hold prototypes and old files kept for reference; not imported. `advanced/` holds helper scripts (e.g. `making_seeds.py`).
 - Data live outside the repo (`~/Data_UVA/2026_02_araplants_highthroughput/`). RGB is 4112×3008 RGBA; ES is 2048×2048 8-bit grey (R=G=B); pairs are matched by `TopRGB` ↔ `TopES` in the filename.
 - `*_seg.npz`: key `img_pred_lbls` (0 bg, 1 soil, 2 plant); don't load `prepr_info` (object array).
-- `calibration_data/seedmask_positions.png` (8-bit grey, editable in Fiji): labels 1..16 = fixed tray positions A1..D4 (old `.npz` in `legacy/`).
+- `calibration_data/seedmask_positions.png` (8-bit grey, editable in Fiji): labels 1..16 = fixed tray positions, named A1..D4 in `seedmask_positions.csv` (old `.npz` in `legacy/`).
 - ES PNGs are display exports (floor 2, clipped, gamma tag, no raw data) → background = mode per image.
 - Registration: projective ES→RGB transform from the 44-dot sheet in `calibration_data/`. Background/cutoff from the raw ES image; then warp the ES image once into the RGB frame (nearest neighbour, `order=0`) and do everything else there.
 - Luminescent spots are split at the borders of the expanded plant ROIs; spots (or parts) outside them count as unassigned.

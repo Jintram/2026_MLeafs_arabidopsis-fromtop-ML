@@ -46,11 +46,13 @@ print(np.round(matrix_lum_to_rgb.params, 5))
 # Test on one file, including the per-plant plots
 
 seedmask_positions = ara_plant.load_seedmask_positions(config4.resolve(config4.seed_mask_path))
+position_names = ara_plant.load_position_names(
+    config4.resolve(config4.position_names_path), seedmask_positions)
 config4_test = dataclasses.replace(config4, save_plant_pdfs=True)
 
 plants_df, image_row = p4.process_single_file(
     "images/07_DPI_C01 tray1 7dpi§001_TopRGB_2026-01-15T14-57-00.png_seg.npz",
-    config4_test, seedmask_positions, matrix_lum_to_rgb)
+    config4_test, seedmask_positions, position_names, matrix_lum_to_rgb)
 print(image_row)
 plants_df
 

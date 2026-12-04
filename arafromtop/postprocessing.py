@@ -31,7 +31,6 @@ import arafromtop.plant_rois as ara_plant
 import arafromtop.plotting as ara_plot
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-N_POSITIONS, N_COLS = 16, 4
 
 ################################################################################
 # %% Configuration
@@ -48,6 +47,7 @@ class Phase4Config:
 
     # Files in the repo (relative paths are resolved against the repo root)
     seed_mask_path: str = "calibration_data/seedmask_positions.png"
+    position_names_path: str = "calibration_data/seedmask_positions.csv"  # seed label -> name (A1)
     transform_path: str = "calibration_data/tf_lum_to_rgb.npy"
     calib_lum_path: str = "calibration_data/Calibration16tray§004_TopESLive_2023-10-02T12-44-33.png"
     calib_rgb_path: str = "calibration_data/Calibration16tray§004_TopRGB_2023-10-02T12-44-33.png"
@@ -166,15 +166,15 @@ def get_transform(config4):
 # %% Per-plant table
 
 
-def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_results):
-    """One row per tray position (always 16), with area, colour and luminescence stats."""
+def plant_table(image_name, labelmask, position_names, mask_green, mask_yellow, lum_results):
+    """One row per tray position (also empty ones), with area, colour and luminescence stats."""
 
     # Get metadata from filename
     meta = parse_sample_name(image_name)
 
     # Get plant regionprops
     props = {p.label: p for p in sk.measure.regionprops(labelmask)}
-    n_lbl = N_POSITIONS + 1
+    n_lbl = max(position_names) + 1
     
     # 
     
@@ -182,12 +182,11 @@ def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_results):
     yellow_px = np.bincount(labelmask[mask_yellow], minlength=n_lbl)
 
     rows = []
-    for lbl in range(1, N_POSITIONS + 1):
+    for lbl, position in position_names.items():
         # Identification and plant/colour areas (0 for empty positions)
         prop = props.get(lbl)
         area = int(prop.area) if prop else 0
-        row = {"image": image_name, **meta, "position": ara_plant.grid_mapping(lbl, N_COLS),
-               "row": (lbl - 1) // N_COLS, "col": (lbl - 1) % N_COLS, "label": lbl,
+        row = {"image": image_name, **meta, "position": position, "label": lbl,
                "plant_present": prop is not None, "plant_area_px": area,
                "green_area_px": int(green_px[lbl]), "yellow_area_px": int(yellow_px[lbl]),
                "unclassified_area_px": area - int(green_px[lbl]) - int(yellow_px[lbl]),
@@ -207,7 +206,8 @@ def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_results):
 # %% Single file
 
 
-def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum_to_rgb):
+def process_single_file(relpath_segfile, config4, seedmask_positions, position_names,
+                        matrix_lum_to_rgb):
     """Process one segmentation file; return (plants_df, image_row)."""
 
     # Get relevant relative and absolute paths
@@ -249,7 +249,8 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
         lum_results, img_lum_aligned_bgcorr = None, None
         
     # Tables
-    plants_df = plant_table(image_name, labelmask, mask_green, mask_yellow, lum_results)
+    plants_df = plant_table(image_name, labelmask, position_names, mask_green, mask_yellow,
+                            lum_results)
     image_row = {"image": image_name, **parse_sample_name(image_name),
                  "path_rgb": path_rgb, "path_lum": path_lum,
                  "n_plants": int(plants_df["plant_present"].sum()),
@@ -265,7 +266,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, matrix_lum
 
     # Plots
     if config4.save_overview_pdf:
-        ara_plot.plot_image_overview(image_name, img_bright, labelmask, mask_yellow,
+        ara_plot.plot_image_overview(image_name, img_bright, labelmask, position_names, mask_yellow,
                                      lum_results, img_lum_aligned_bgcorr, out_base + "_overview.pdf", config4.dpi)
     if config4.save_plant_pdfs:
         dir_plants = os.path.join(os.path.dirname(out_base), "per_plant", os.path.basename(out_base))
@@ -312,10 +313,12 @@ def process_directory(config4, max_files=None):
     batch continues. Returns (plants_df, images_df).
     """
 
-    # Admin: make dirs and load seed/image transformation file
+    # Admin: make dirs and load seeds, position names and image transformation file
     os.makedirs(config4.dir_output, exist_ok=True)
     seedmask_positions = ara_plant.load_seedmask_positions(
         config4.resolve(config4.seed_mask_path))
+    position_names = ara_plant.load_position_names(
+        config4.resolve(config4.position_names_path), seedmask_positions)
     matrix_lum_to_rgb = get_transform(config4)
 
     # Get list of samples that were segmented
@@ -333,7 +336,7 @@ def process_directory(config4, max_files=None):
                         
             # process sample, collect per-plant and per-image data
             plants_df, image_row = process_single_file(relpath_segfile, config4, seedmask_positions,
-                                                       matrix_lum_to_rgb)
+                                                       position_names, matrix_lum_to_rgb)
 
             # track results
             all_plants.append(plants_df)            

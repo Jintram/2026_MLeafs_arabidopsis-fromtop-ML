@@ -1,5 +1,5 @@
 
-"""From a raw U-Net segmentation to (up to) 16 plant ROIs, one per tray position.
+"""From a raw U-Net segmentation to plant ROIs, (at most) one per tray position.
 
 Labels corresponding to positions are assigned based on watershed with seeds
 corresponding to pot positions, and mask is cleaned up by connecting 
@@ -14,6 +14,7 @@ code written by Claude Opus 5.5 (Anthropic), reviewed and edited by human author
 
 import imageio.v3 as iio
 import numpy as np
+import pandas as pd
 
 import skimage as sk
 
@@ -21,30 +22,32 @@ import skimage as sk
 # %% Tray positions
 
 
-def grid_mapping(lbl_idx, n_cols=4):
-    """Map label 1..16 to its tray position A1..D4 (row letter, column number)."""
-
-    # get row and col from lbl
-    row = (lbl_idx - 1) // n_cols
-    col = (lbl_idx - 1) % n_cols
-
-    # give name (e.g. B5)
-    position = chr(65 + row) + str(col + 1)
-    
-    return position
-
-
-def load_seedmask_positions(path, n_positions=16):
-    """Load the seed mask (8-bit PNG, editable in e.g. Fiji): 0 = none, 1..16 = tray positions."""
+def load_seedmask_positions(path):
+    """Load the seed mask (8-bit PNG, editable in e.g. Fiji): 0 = none, 1..n = tray positions."""
 
     # Load seedmask
     seedmask = iio.imread(path)
 
-    # Check correct format (2-D, integer value <= n_positions)
-    if seedmask.ndim != 2 or not np.all(np.isin(np.unique(seedmask), np.arange(n_positions + 1))):
-        raise ValueError(f"Seed mask {path} must be a 2-D label image with values 0..{n_positions}")
-      
+    # Check correct format (2-D)
+    if seedmask.ndim != 2:
+        raise ValueError(f"Seed mask {path} must be a 2-D label image")
+
     return seedmask.astype(np.int32)
+
+
+def load_position_names(path_csv, seedmask_positions):
+    """Load the names of the tray positions as a dict {label: name}, e.g. {1: "A1", ...}."""
+
+    # Load the table and convert to dict
+    df_positions = pd.read_csv(path_csv)
+    position_names = dict(zip(df_positions["label"], df_positions["position"]))
+
+    # Check that the seed mask has the same labels
+    labels_seedmask = set(np.unique(seedmask_positions)) - {0}
+    if labels_seedmask != set(position_names):
+        raise ValueError(f"Labels in {path_csv} don't match those in the seed mask")
+
+    return position_names
 
 ################################################################################
 # %% ROI steps
@@ -107,7 +110,7 @@ def segmentation_to_plant_rois(
         plant_classlabel=2, dilation_radius=10, 
         min_size_cluster=600, min_size_wholeplant=400
         ):    
-    """Return a label mask with label = tray position (1..16) and 0 = not a plant."""
+    """Return a label mask with label = tray position (1..n) and 0 = not a plant."""
 
     # Watershed according to seeds that can be related to tray positions (A1..D4)
     # Removes regions that don't touch the seed
