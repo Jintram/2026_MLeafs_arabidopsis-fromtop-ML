@@ -40,7 +40,7 @@ Parameters:
 
 - Parameter values live only in the config; functions get no defaults for them (a second
 default is silently ignored or gets out of sync).
-- Main step functions take `config4` itself (`classify_hsv`, `analyse_luminescence`),
+- Main step functions take `config4` itself (`classify_hsv`, `process_luminescence`),
 smaller helpers take explicit arguments (`detect_spots`).
 
 Imports and dependencies:
@@ -93,7 +93,7 @@ adds that code is human-checked.
 ### Working practices
 
 - After renaming something or changing return values, search all callers, including dict
-keys in strings (`lum_results["spot_lbl"]`) and code behind config switches
+keys in strings (`lum_data["spot_lbl"]`) and code behind config switches
 (`save_plant_pdfs`).
 - When you write tests, add them to the directory `tests/`, and include a header
 you authored the test.

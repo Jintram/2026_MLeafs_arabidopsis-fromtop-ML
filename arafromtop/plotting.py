@@ -6,6 +6,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+import scipy.ndimage as ndi
 
 from matplotlib.colors import ListedColormap
 import skimage as sk
@@ -73,7 +74,7 @@ def label_positions(ax, labelmask, position_names, cmap):
 # %% Per-image overview
 
 
-def plot_image_overview(title, img_bright, labelmask, position_names, yellow_mask, lum_res,
+def plot_image_overview(title, img_bright, labelmask, position_names, yellow_mask, lum_data,
                         lum_disp, path_pdf, dpi=1200):
     """Save a 3-panel overview: RGB + ROIs, label mask, luminescence on grey RGB."""
 
@@ -88,8 +89,8 @@ def plot_image_overview(title, img_bright, labelmask, position_names, yellow_mas
         # Panel 1: RGB with plant contours, expanded ROIs, yellow tissue (red) and labels
         axs[0].imshow(img_bright)
         contour_labels(axs[0], labelmask, COLOR_PLANT_CONTOUR, 0.05)
-        if lum_res is not None:
-            contour_labels(axs[0], lum_res["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
+        if lum_data is not None:
+            contour_labels(axs[0], lum_data["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
         # Yellow outline after the plant outline (on top); per plant, for speed
         contour_labels(axs[0], labelmask * yellow_mask, COLOR_YELLOW_CONTOUR, 0.05)
         label_positions(axs[0], labelmask, position_names, cmap)
@@ -99,15 +100,15 @@ def plot_image_overview(title, img_bright, labelmask, position_names, yellow_mas
         label_positions(axs[1], labelmask, position_names, cmap)
 
         # Panel 3: luminescence (warped to the RGB frame) with the ROI contours
-        if lum_res is not None:
+        if lum_data is not None:
             show_lum(axs[2], lum_disp)
             contour_labels(axs[2], labelmask, COLOR_PLANT_CONTOUR, 0.05)
-            contour_labels(axs[2], lum_res["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
-            spot_mask_all = (lum_res["spot_lbl"] > 0) | (lum_res["spot_lbl_outside"] > 0)
+            contour_labels(axs[2], lum_data["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
+            spot_mask_all = (lum_data["spot_lbl"] > 0) | (lum_data["spot_lbl_outside"] > 0)
             axs[2].contour(spot_mask_all, levels=[0.5], colors=COLOR_SPOTS,
                            linewidths=0.05)
-            fig.suptitle(f"{title}\nluminescence cutoff > {lum_res['cutoff']:.1f}, "
-                         f"unassigned spots: {lum_res['image_stats']['n_spots_unassigned']}")
+            fig.suptitle(f"{title}\nluminescence cutoff > {lum_data['cutoff']:.1f}, "
+                         f"unassigned spots: {lum_data['spot_lbl_outside'].max()}")
         else:
             axs[2].set_title("no ES image")
 
@@ -151,14 +152,14 @@ def hist_with_cutoffs(ax, values, cutoffs, xlabel, ranges=(), bins=100, xlim=Non
 
 
 def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_yellow,
-                      color_params, lum_res, lum_disp, plant_row, path_pdf, margin=30, dpi=300):
+                      color_params, lum_data, lum_disp, plant_row, path_pdf, margin=30, dpi=300):
     """Save a 4-panel per-plant figure: RGB / luminescence crops (top), statistics (bottom).
 
     `color_params` holds the HSV cutoffs (config4.color_params()), drawn in the histograms.
     """
 
     # Crop around the expanded ROI (or the plant if there's no luminescence)
-    roi_mask = (lum_res["labelmask_expanded"] if lum_res is not None else labelmask) == plant_label
+    roi_mask = (lum_data["labelmask_expanded"] if lum_data is not None else labelmask) == plant_label
     sl = crop_slices(roi_mask, margin, labelmask.shape)
     plant_mask = labelmask == plant_label
     plant_crop = plant_mask[sl].astype(int)
@@ -172,7 +173,7 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
         ax = fig.add_subplot(gs[0, 0])
         ax.imshow(img_bright[sl])
         ax.contour(plant_crop, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
-        if lum_res is not None:
+        if lum_data is not None:
             ax.contour(roi_mask[sl], levels=[0.5], colors=COLOR_EXPANDED_ROI, linewidths=0.3)
         # Yellow outline last, so it lies on top of the plant outline
         ax.contour(mask_yellow[sl] & plant_mask[sl], levels=[0.5], colors=COLOR_YELLOW_CONTOUR,
@@ -182,11 +183,11 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
 
         # Top right: luminescence crop with spots (ids) of this plant
         ax = fig.add_subplot(gs[0, 1])
-        if lum_res is not None:
+        if lum_data is not None:
             # Spots of this plant (spots are split at ROI boundaries, so all in its ROI)
-            spot_ids = np.unique(lum_res["spot_lbl"][roi_mask])
+            spot_ids = np.unique(lum_data["spot_lbl"][roi_mask])
             spot_ids = spot_ids[spot_ids > 0]
-            spot_crop = lum_res["spot_lbl"][sl]
+            spot_crop = lum_data["spot_lbl"][sl]
             show_lum(ax, lum_disp[sl])
             ax.contour(plant_crop, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
             ax.contour(roi_mask[sl], levels=[0.5], colors=COLOR_EXPANDED_ROI, linewidths=0.3)
@@ -238,15 +239,15 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
         # Bottom right: ES intensity in the expanded ROI, cutoff, spot medians, stats
         gs_br = gs[1, 1].subgridspec(2, 1, hspace=0.5)
         ax = fig.add_subplot(gs_br[0])
-        if lum_res is not None:
-            vals = lum_res["img_lum_aligned"][roi_mask]
+        if lum_data is not None:
+            vals = lum_data["img_lum_aligned"][roi_mask]
             ax.hist(vals, bins=np.arange(vals.min(), vals.max() + 2) - 0.5, color="0.4", log=True)
-            ax.axvline(lum_res["cutoff"], color="k", linestyle="--", linewidth=0.5)
-            medians = lum_res["spots"]["median"][spot_ids - 1] + lum_res["background"] if spot_ids.size else []
+            ax.axvline(lum_data["cutoff"], color="k", linestyle="--", linewidth=0.5)
+            medians = ndi.median(vals, lum_data["spot_lbl"][roi_mask], spot_ids)
             ax.plot(medians, np.ones(len(medians)), "|", color=COLOR_SPOTS, markersize=6)
             ax.set_xlabel("raw ES value in expanded ROI (| = spot medians)", labelpad=1)
         ax_txt = fig.add_subplot(gs_br[1]); ax_txt.axis("off")
-        if lum_res is not None:
+        if lum_data is not None:
             keys = ["nr_spots", "spot_area_px", "spot_area_pct", "spot_median_brightest",
                     "spot_median_dimmest", "spot_mean_brightest", "spot_mean_dimmest",
                     "spot_median_all", "spot_mean_all", "largest_spot_area_px",
