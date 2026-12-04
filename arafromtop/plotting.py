@@ -248,9 +248,9 @@ def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_y
             ax.set_xlabel("raw ES value in expanded ROI (| = spot medians)", labelpad=1)
         ax_txt = fig.add_subplot(gs_br[1]); ax_txt.axis("off")
         if lum_data is not None:
-            keys = ["nr_spots", "spot_area_px", "spot_area_pct", "spot_median_brightest",
-                    "spot_median_dimmest", "spot_mean_brightest", "spot_mean_dimmest",
-                    "spot_median_all", "spot_mean_all", "largest_spot_area_px",
+            keys = ["nr_spots", "spot_area_px", "spot_area_pct", "spots_max_median",
+                    "spots_min_median", "spots_max_mean", "spots_min_mean",
+                    "spots_allpixels_median", "spots_allpixels_mean", "largest_spot_area_px",
                     "smallest_spot_area_px", "lum_max", "lum_integrated"]
             txt = "\n".join(f"{k}: {plant_row[k]:.4g}" if isinstance(plant_row[k], float)
                             else f"{k}: {plant_row[k]}" for k in keys)

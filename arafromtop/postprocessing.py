@@ -214,7 +214,9 @@ def measure_plants(image_name, labelmask, position_names, mask_green, mask_yello
         # Append current data to the list of plants            
         rows.append(row)
 
+    # Compile dataframe
     plants_df = pd.DataFrame(rows)
+    
     return plants_df
 
 ################################################################################
@@ -283,12 +285,14 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
         "error": "",
     }
 
-    # Save masks
+    # Save masks (all in the RGB frame)
     if config4.save_npz:
-        extra = {} if lum_data is None else {"labelmask_expanded": lum_data["labelmask_expanded"],
-                                            "spot_labels_rgb": lum_data["spot_lbl"]}
-        np.savez_compressed(out_base + "_proc.npz", labelmask_cleaned=labelmask,
-                            yellow_mask=mask_yellow, **extra)
+        extra = {
+            "labelmask_expanded": lum_data["labelmask_expanded"],
+            "spot_lbl": lum_data["spot_lbl"]
+            } if lum_data is not None else {}
+        np.savez_compressed(out_base + "_proc.npz", labelmask=labelmask,
+                            mask_yellow=mask_yellow, **extra)
 
     # Plots
     if config4.save_overview_pdf:

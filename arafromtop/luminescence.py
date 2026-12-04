@@ -184,8 +184,7 @@ def process_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
 def measure_plant_lum(lum_data, lbl_plant, plant_area_px):
     """Luminescence statistics for one (present) plant, from `process_luminescence` output."""
 
-    # Pixels in the expanded ROI of this plant (1-D arrays); spots are split at ROI
-    # boundaries, so all spots in the ROI belong to this plant
+    # Get pixel spot labels and values in the current plant mask
     mask_plant_expanded = lum_data["labelmask_expanded"] == lbl_plant
     pixels_spot_lbl = lum_data["spot_lbl"][mask_plant_expanded]
     pixels_lum = lum_data["img_lum_aligned"][mask_plant_expanded]
@@ -199,23 +198,23 @@ def measure_plant_lum(lum_data, lbl_plant, plant_area_px):
     pixels_lum_spots = pixels_lum_bgcorr[pixels_spot_lbl > 0]
     has_spots = spot_ids.size > 0
 
-    # Area and intensity per spot
+    # Area and intensity per spot of this plant
     areas = np.bincount(pixels_spot_lbl)[spot_ids]
     medians = np.asarray(ndi.median(pixels_lum_bgcorr, pixels_spot_lbl, spot_ids))
     means = np.asarray(ndi.mean(pixels_lum_bgcorr, pixels_spot_lbl, spot_ids))
 
-    # Summarise per plant
+    # Summarise for this plant
     spot_area = int(areas.sum())
     plant_lum_stats = {
         "nr_spots": int(spot_ids.size),
         "spot_area_px": spot_area,
         "spot_area_pct": 100 * spot_area / plant_area_px,
-        "spot_median_brightest": float(medians.max()) if has_spots else np.nan,
-        "spot_median_dimmest": float(medians.min()) if has_spots else np.nan,
-        "spot_mean_brightest": float(means.max()) if has_spots else np.nan,
-        "spot_mean_dimmest": float(means.min()) if has_spots else np.nan,
-        "spot_median_all": float(np.median(pixels_lum_spots)) if has_spots else np.nan,
-        "spot_mean_all": float(np.mean(pixels_lum_spots)) if has_spots else np.nan,
+        "spots_max_median": float(medians.max()) if has_spots else np.nan,
+        "spots_min_median": float(medians.min()) if has_spots else np.nan,
+        "spots_max_mean": float(means.max()) if has_spots else np.nan,
+        "spots_min_mean": float(means.min()) if has_spots else np.nan,
+        "spots_allpixels_median": float(np.median(pixels_lum_spots)) if has_spots else np.nan,
+        "spots_allpixels_mean": float(np.mean(pixels_lum_spots)) if has_spots else np.nan,
         "largest_spot_area_px": int(areas.max()) if has_spots else 0,
         "smallest_spot_area_px": int(areas.min()) if has_spots else 0,
         "lum_max": int(pixels_lum.max()),
