@@ -186,23 +186,23 @@ def measure_plant_lum(lum_data, lbl_plant, plant_area_px):
 
     # Pixels in the expanded ROI of this plant (1-D arrays); spots are split at ROI
     # boundaries, so all spots in the ROI belong to this plant
-    mask_plant = lum_data["labelmask_expanded"] == lbl_plant
-    roi_spot_lbl = lum_data["spot_lbl"][mask_plant]
-    roi_lum = lum_data["img_lum_aligned"][mask_plant]
-    roi_lum_bgcorr = lum_data["img_lum_aligned_bgcorr"][mask_plant]
-        # plt.imshow(mask_plant)
+    mask_plant_expanded = lum_data["labelmask_expanded"] == lbl_plant
+    pixels_spot_lbl = lum_data["spot_lbl"][mask_plant_expanded]
+    pixels_lum = lum_data["img_lum_aligned"][mask_plant_expanded]
+    pixels_lum_bgcorr = lum_data["img_lum_aligned_bgcorr"][mask_plant_expanded]
+        # plt.imshow(mask_plant_expanded)
         # plt.imshow(lum_data["labelmask_expanded"])
         # plt.imshow(lum_data["spot_lbl"])
 
     # Spots of this plant, and the intensities of all their pixels
-    spot_ids = np.unique(roi_spot_lbl[roi_spot_lbl > 0])
-    spot_pixels = roi_lum_bgcorr[roi_spot_lbl > 0]
+    spot_ids = np.unique(pixels_spot_lbl[pixels_spot_lbl > 0])
+    pixels_lum_spots = pixels_lum_bgcorr[pixels_spot_lbl > 0]
     has_spots = spot_ids.size > 0
 
     # Area and intensity per spot
-    areas = np.bincount(roi_spot_lbl)[spot_ids]
-    medians = np.asarray(ndi.median(roi_lum_bgcorr, roi_spot_lbl, spot_ids))
-    means = np.asarray(ndi.mean(roi_lum_bgcorr, roi_spot_lbl, spot_ids))
+    areas = np.bincount(pixels_spot_lbl)[spot_ids]
+    medians = np.asarray(ndi.median(pixels_lum_bgcorr, pixels_spot_lbl, spot_ids))
+    means = np.asarray(ndi.mean(pixels_lum_bgcorr, pixels_spot_lbl, spot_ids))
 
     # Summarise per plant
     spot_area = int(areas.sum())
@@ -214,12 +214,12 @@ def measure_plant_lum(lum_data, lbl_plant, plant_area_px):
         "spot_median_dimmest": float(medians.min()) if has_spots else np.nan,
         "spot_mean_brightest": float(means.max()) if has_spots else np.nan,
         "spot_mean_dimmest": float(means.min()) if has_spots else np.nan,
-        "spot_median_all": float(np.median(spot_pixels)) if has_spots else np.nan,
-        "spot_mean_all": float(np.mean(spot_pixels)) if has_spots else np.nan,
+        "spot_median_all": float(np.median(pixels_lum_spots)) if has_spots else np.nan,
+        "spot_mean_all": float(np.mean(pixels_lum_spots)) if has_spots else np.nan,
         "largest_spot_area_px": int(areas.max()) if has_spots else 0,
         "smallest_spot_area_px": int(areas.min()) if has_spots else 0,
-        "lum_max": int(roi_lum.max()),
-        "lum_integrated": float(roi_lum_bgcorr.sum()),
+        "lum_max": int(pixels_lum.max()),
+        "lum_integrated": float(pixels_lum_bgcorr.sum()),
     }
     return plant_lum_stats
 

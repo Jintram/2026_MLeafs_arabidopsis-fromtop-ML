@@ -56,9 +56,10 @@ Imports and dependencies:
 Naming:
 
 - Names say what a variable is, with a type/kind prefix where useful: `list_`, `path_`,
-`relpath_`, `dir_`, `img_`, `mask_`, `labelmask_`, `matrix_`; include directions
-(`matrix_lum_to_rgb`). Avoid abbreviations (`tf`, `cfg`, `seeds`, `res`). Function names
-start with a verb (`get_list_segfiles`). Configs carry their phase number (`config4`).
+`relpath_`, `dir_`, `img_`, `mask_`, `labelmask_`, `matrix_`, `pixels_` (flat list of the
+pixel values within a mask); include directions (`matrix_lum_to_rgb`). Avoid
+abbreviations (`tf`, `cfg`, `seeds`, `res`). Function names start with a verb
+(`get_list_segfiles`). Configs carry their phase number (`config4`).
 - Keep one name for the same data across functions and files.
 
 Layout:
