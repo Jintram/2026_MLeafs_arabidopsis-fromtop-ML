@@ -33,7 +33,7 @@ conda env create -f environment.yml
 ```
 
 **4. Download the trained network** from [SURFdrive](https://surfdrive.surf.nl/s/x2WJs69xiTKZkiX)
-(`modelUNet20260524_2309__trained12h04m.pth`, 124 MB). Make a folder `models` in this repository, and put the file there.
+(`modelUNet20260524_2309__trained12h04m.pth`, 124 MB), and put the file in the folder `models/` of this repository.
 
 ## Run the example
 
@@ -48,7 +48,7 @@ conda activate ara-fromtop
 **1. Segment the images (phase 3):**
 
 ```bash
-python cli_phase3_segmentation.py example_input example_output --model_checkpoint_to_load models/modelUNet20260524_2309__trained12h04m.pth
+python cli_phase3_segmentation.py example_input example_output
 ```
 
 This works as is on a Mac with Apple Silicon. On other computers, add one of these to the command:
@@ -96,7 +96,7 @@ python cli_phase4_postprocessing.py example_input example_output --save_plant_pd
 You can find all settings, with their default values, here:
 - **Phase 4**: `Phase4Config`, at the top of [arafromtop/postprocessing.py](arafromtop/postprocessing.py).
 - **Phase 3**: `Phase3Config`, in [Cheeky-cells](https://github.com/Jintram/Cheeky-cells/blob/main/cheeky_cells/orchestrators/orchestrate_phase3_clean.py).
-  You normally don't need to change these.
+  You normally don't need to change these, except to use another network: `--model_checkpoint_to_load models/<name>.pth`.
 
 The settings used for phase 4 are saved in `postprocessed/config_used.json`.
 

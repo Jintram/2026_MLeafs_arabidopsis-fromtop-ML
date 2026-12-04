@@ -28,7 +28,7 @@ import arafromtop.cli_helpers as ara_cli
 # Configuration
 
 # Model used, unless --model_checkpoint_to_load is given
-CURRENT_MODEL = '/Users/m.wehrens/Data_UVA/2026_02_araplants_highthroughput/TRAINING/TRAINING_2layers/models/modelUNet20260524_2309__trained12h04m.pth'
+CURRENT_MODEL = 'models/modelUNet20260524_2309__trained12h04m.pth'
 
 # Colormap for display of annotation
 custom_colormap_mpl = ListedColormap([
