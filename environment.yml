@@ -33,4 +33,4 @@ dependencies:
   - opencv
   # Cheeky-cells, fixed to the version this pipeline was tested with
   - pip:
-      - git+https://github.com/Jintram/Cheeky-cells.git@86dfac6745ba8fbd49d7f07dc5af470d46dc87fd
+      - git+https://github.com/Jintram/Cheeky-cells.git@4cb2f29d1b4c7096e0fca4136cb2ec14eb64f99e
