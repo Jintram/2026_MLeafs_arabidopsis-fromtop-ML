@@ -126,3 +126,14 @@ The settings used for phase 4 are saved in `postprocessed/config_used.json`.
 - **Training data**: organize the annotated images.
 - **Network**: train again, with a better learning rate schedule (as in the [root length](https://github.com/Jintram/2025_Root-length) project). Journal the training process.
 - **Model file**: put it online in a more appropriate database than SURFdrive.
+
+
+## LLM attribution
+
+Parts of this repository were written with the assistance of a large language model (Claude Opus 5.5, Anthropic), used
+for writing, editing and refactoring code, and for documentation. The instructions given to Claude are in
+[claude.md](claude.md).
+
+The analysis was designed by the authors. Claude was used to expand it into a pipeline, of which the code was thoroughly
+reviewed and/or edited by the authors. Exceptions are the code for the camera calibration, the plots and the command
+line scripts: these were largely written by Claude, and have currently been checked less extensively.
