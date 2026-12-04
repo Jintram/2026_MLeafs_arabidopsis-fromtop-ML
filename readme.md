@@ -1,8 +1,8 @@
 
-# Arabidopsis rosettes: segmentation and quantification
+# Arabidopsis segmentation and quantification
 
-This pipeline takes top-view images of trays with (up to) 16 Arabidopsis plants, and determines per plant:
-the area, the green and yellow area, and the bacterial luminescence.
+This pipeline takes top-view images of trays with N Arabidopsis plants, and determines per plant:
+the area, the green and yellow area, and bacterial luminescence spot statistics.
 
 It uses two steps:
 - **Phase 3, segmentation**: a trained neural network (U-Net) finds the plants in the RGB images.
