@@ -119,11 +119,11 @@ def detect_spots(lum, cutoff, region_ids, min_spot_size=2, max_spot_size=500,
 # %% Image processing
 
 
-def process_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
+def process_luminescence(path_lum, labelmask_expanded, matrix_lum_to_rgb, config4):
     """Align the ES image to the RGB frame and detect spots; return these as a dict (lum_data).
 
-    `labelmask` is the plant ROI mask in the RGB frame; the luminescence settings
-    (n_sigma, min_sigma_frac, spot sizes, assign_radius) are taken from config4.
+    `labelmask_expanded` holds the expanded plant ROIs in the RGB frame; the luminescence
+    settings (n_sigma, min_sigma_frac, spot sizes) are taken from config4.
     All returned images are in the RGB frame, except the raw ES image `img_lum`.
     Statistics are calculated from lum_data by `measure_plant_lum` and `measure_image_lum`.
     """
@@ -138,14 +138,10 @@ def process_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
                                           config4.min_sigma_frac)
 
     # Warp the ES image to match RGB image
-    img_lum_aligned = ara_cal.warp_lum_to_rgb(img_lum, matrix_lum_to_rgb, labelmask.shape,
-                                          cval=background)
+    img_lum_aligned = ara_cal.warp_lum_to_rgb(img_lum, matrix_lum_to_rgb,
+                                              labelmask_expanded.shape, cval=background)
     img_lum_aligned_bgcorr = np.clip(img_lum_aligned - background, 0, None)
         # plt.imshow(img_lum_aligned_bgcorr)
-
-    # Expand plant ROIs by assign_radius RGB px to absorb ES/RGB misalignment; plants keep
-    # their pixels, gaps between neighbours are split by nearest edge (no overlap)
-    labelmask_expanded = sk.segmentation.expand_labels(labelmask, distance=config4.assign_radius)
 
     # Spots within the expanded plant ROIs (split at ROI boundaries), size-filtered
     spot_lbl, oversized = detect_spots(img_lum_aligned, cutoff, labelmask_expanded,
@@ -165,7 +161,6 @@ def process_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
         "img_lum": img_lum,
         "img_lum_aligned": img_lum_aligned,
         "img_lum_aligned_bgcorr": img_lum_aligned_bgcorr,
-        "labelmask_expanded": labelmask_expanded,
         "spot_lbl": spot_lbl,
         "spot_lbl_outside": spot_lbl_outside,
         "background": background,
@@ -181,16 +176,16 @@ def process_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4):
 # %% Statistics
 
 
-def measure_plant_lum(lum_data, lbl_plant, plant_area_px):
+def measure_plant_lum(lum_data, labelmask_expanded, lbl_plant, plant_area_px):
     """Luminescence statistics for one (present) plant, from `process_luminescence` output."""
 
     # Get pixel spot labels and values in the current plant mask
-    mask_plant_expanded = lum_data["labelmask_expanded"] == lbl_plant
+    mask_plant_expanded = labelmask_expanded == lbl_plant
     pixels_spot_lbl = lum_data["spot_lbl"][mask_plant_expanded]
     pixels_lum = lum_data["img_lum_aligned"][mask_plant_expanded]
     pixels_lum_bgcorr = lum_data["img_lum_aligned_bgcorr"][mask_plant_expanded]
         # plt.imshow(mask_plant_expanded)
-        # plt.imshow(lum_data["labelmask_expanded"])
+        # plt.imshow(labelmask_expanded)
         # plt.imshow(lum_data["spot_lbl"])
 
     # Spots of this plant, and the intensities of all their pixels

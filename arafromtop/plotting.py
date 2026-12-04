@@ -74,8 +74,8 @@ def label_positions(ax, labelmask, position_names, cmap):
 # %% Per-image overview
 
 
-def plot_image_overview(title, img_bright, labelmask, position_names, yellow_mask, lum_data,
-                        lum_disp, path_pdf, dpi=1200):
+def plot_image_overview(title, img_bright, labelmask, labelmask_expanded, position_names,
+                        yellow_mask, lum_data, lum_disp, path_pdf, dpi=1200):
     """Save a 3-panel overview: RGB + ROIs, label mask, luminescence on grey RGB."""
 
     # One colour per tray position
@@ -90,7 +90,7 @@ def plot_image_overview(title, img_bright, labelmask, position_names, yellow_mas
         axs[0].imshow(img_bright)
         contour_labels(axs[0], labelmask, COLOR_PLANT_CONTOUR, 0.05)
         if lum_data is not None:
-            contour_labels(axs[0], lum_data["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
+            contour_labels(axs[0], labelmask_expanded, COLOR_EXPANDED_ROI, 0.05)
         # Yellow outline after the plant outline (on top); per plant, for speed
         contour_labels(axs[0], labelmask * yellow_mask, COLOR_YELLOW_CONTOUR, 0.05)
         label_positions(axs[0], labelmask, position_names, cmap)
@@ -103,7 +103,7 @@ def plot_image_overview(title, img_bright, labelmask, position_names, yellow_mas
         if lum_data is not None:
             show_lum(axs[2], lum_disp)
             contour_labels(axs[2], labelmask, COLOR_PLANT_CONTOUR, 0.05)
-            contour_labels(axs[2], lum_data["labelmask_expanded"], COLOR_EXPANDED_ROI, 0.05)
+            contour_labels(axs[2], labelmask_expanded, COLOR_EXPANDED_ROI, 0.05)
             spot_mask_all = (lum_data["spot_lbl"] > 0) | (lum_data["spot_lbl_outside"] > 0)
             axs[2].contour(spot_mask_all, levels=[0.5], colors=COLOR_SPOTS,
                            linewidths=0.05)
@@ -151,15 +151,16 @@ def hist_with_cutoffs(ax, values, cutoffs, xlabel, ranges=(), bins=100, xlim=Non
     ax.set_yticks([])
 
 
-def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, mask_yellow,
-                      color_params, lum_data, lum_disp, plant_row, path_pdf, margin=30, dpi=300):
+def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, labelmask_expanded,
+                      mask_yellow, color_params, lum_data, lum_disp, plant_row, path_pdf,
+                      margin=30, dpi=300):
     """Save a 4-panel per-plant figure: RGB / luminescence crops (top), statistics (bottom).
 
     `color_params` holds the HSV cutoffs (config4.color_params()), drawn in the histograms.
     """
 
-    # Crop around the expanded ROI (or the plant if there's no luminescence)
-    roi_mask = (lum_data["labelmask_expanded"] if lum_data is not None else labelmask) == plant_label
+    # Crop around the expanded ROI
+    roi_mask = labelmask_expanded == plant_label
     sl = crop_slices(roi_mask, margin, labelmask.shape)
     plant_mask = labelmask == plant_label
     plant_crop = plant_mask[sl].astype(int)

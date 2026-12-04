@@ -166,7 +166,8 @@ def get_transform(config4):
 # %% Per-plant table
 
 
-def measure_plants(image_name, labelmask, position_names, mask_green, mask_yellow, lum_data):
+def measure_plants(image_name, labelmask, labelmask_expanded, position_names, mask_green,
+                   mask_yellow, lum_data):
     """One row per tray position (also empty ones), with area, colour and luminescence stats."""
 
     # Get metadata from filename
@@ -206,7 +207,7 @@ def measure_plants(image_name, labelmask, position_names, mask_green, mask_yello
             # .. calculate luminescence stats per plant
             plant_lum_stats = \
                 ara_lum.measure_plant_lum(
-                    lum_data, lbl_plant, plant_area_px
+                    lum_data, labelmask_expanded, lbl_plant, plant_area_px
                 )            
             # And add to current data row
             row.update(plant_lum_stats)
@@ -251,7 +252,13 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
         min_size_cluster=config4.min_size_cluster, 
         min_size_wholeplant=config4.min_size_wholeplant)
         # plt.imshow(labelmask)
-        
+
+    # Expand plant ROIs by assign_radius px, to absorb ES/RGB misalignment when assigning
+    # spots; gaps between neighbouring plants are split by nearest edge (no overlap)
+    labelmask_expanded = sk.segmentation.expand_labels(
+        labelmask, distance=config4.assign_radius)
+        # plt.imshow(labelmask_expanded)
+
     # Apply cutoffs to get green and yellow plant area masks
     mask_green, mask_yellow = ara_col.classify_hsv(img_rgb, labelmask > 0, config4)
         # plt.imshow(img_bright); plt.contour(mask_green)
@@ -260,7 +267,8 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
     # Luminescence (if an ES image is available)    
     if path_lum is not None:
         # Align the ES image and detect spots, then get the image-level statistics
-        lum_data = ara_lum.process_luminescence(path_lum, labelmask, matrix_lum_to_rgb, config4)
+        lum_data = ara_lum.process_luminescence(
+            path_lum, labelmask_expanded, matrix_lum_to_rgb, config4)
         image_lum_stats = ara_lum.measure_image_lum(lum_data)
         img_lum_aligned_bgcorr = lum_data["img_lum_aligned_bgcorr"]
     else:
@@ -269,7 +277,7 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
         
     # Compile per-plant information
     plants_df = measure_plants(
-        image_name, labelmask, position_names,
+        image_name, labelmask, labelmask_expanded, position_names,
         mask_green, mask_yellow, lum_data
         )
     
@@ -288,22 +296,24 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
     # Save masks (all in the RGB frame)
     if config4.save_npz:
         extra = {
-            "labelmask_expanded": lum_data["labelmask_expanded"],
             "spot_lbl": lum_data["spot_lbl"]
             } if lum_data is not None else {}
         np.savez_compressed(out_base + "_proc.npz", labelmask=labelmask,
+                            labelmask_expanded=labelmask_expanded,
                             mask_yellow=mask_yellow, **extra)
 
     # Plots
     if config4.save_overview_pdf:
-        ara_plot.plot_image_overview(image_name, img_bright, labelmask, position_names, mask_yellow,
-                                     lum_data, img_lum_aligned_bgcorr, out_base + "_overview.pdf", config4.dpi)
+        ara_plot.plot_image_overview(image_name, img_bright, labelmask, labelmask_expanded,
+                                     position_names, mask_yellow, lum_data, img_lum_aligned_bgcorr,
+                                     out_base + "_overview.pdf", config4.dpi)
     if config4.save_plant_pdfs:
         dir_plants = os.path.join(os.path.dirname(out_base), "per_plant", os.path.basename(out_base))
         os.makedirs(dir_plants, exist_ok=True)
         for _, plant_row in plants_df[plants_df["plant_present"]].iterrows():
             ara_plot.plot_plant_detail(image_name, plant_row["label"], img_bright, img_rgb,
-                                       labelmask, mask_yellow, config4.color_params(), lum_data,
+                                       labelmask, labelmask_expanded, mask_yellow,
+                                       config4.color_params(), lum_data,
                                        img_lum_aligned_bgcorr, plant_row,
                                        os.path.join(dir_plants, f"{plant_row['position']}.pdf"),
                                        dpi=config4.dpi_plant)
