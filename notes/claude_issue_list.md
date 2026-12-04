@@ -23,3 +23,5 @@
 - [Results] Several 7 DPI trays have only 8–9 plants (C01 tray5–8). Many trays have exactly 12 (maybe by design). Check whether small 7 DPI seedlings are removed by `min_size_cluster=600` / `min_size_wholeplant=400`.
 - [`*_seg.npz`] `prepr_info` is an object array → loading all keys fails without `allow_pickle`; load only `img_pred_lbls`.
 - [`luminescence.py`] ES is now warped once to the RGB frame (nearest neighbour) → each ES pixel is repeated over 1–4 RGB px (~1.75 on average), so spot medians/means are slightly weighted, and spot sizes of a few px depend on where they land. `lum_integrated` is a sum over RGB px, so ~1.75x an ES-native sum (constant for a given calibration; the local ratio varies a few % over the field).
+- [Filenames] Meaning of `C01`/`C02` (condition? batch?) and `§001` (probably a shot counter/retake) is unknown → stored as-is in the fields `C` and `s`; ask the users. C02 was imaged one week after C01 at each dpi, so a C01/C02 difference could also be a timing effect.
+- [`postprocessing.py`] `parse_sample_name` only handles names like `14_DPI_C01 tray3 14dpi§001_…`; older names without a C part (`14dpi Tray7§001_…`) give an error.

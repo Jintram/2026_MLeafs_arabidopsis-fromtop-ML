@@ -98,23 +98,25 @@ class Phase4Config:
 # %% Files and names
 
 
-def parse_sample_name(filename):
-    """Extract dpi, batch, tray, replicate and timestamp from an image filename (NaN if absent)."""
+def parse_sample_name(image_name):
+    """Parse parts of filename as metadata"""
+
+    # Remove the "XX_DPI_" prefix, and the space that's sometimes in "14 dpi"
+    name_short = re.sub(r"^\d+_DPI_", "", image_name).replace(" dpi", "dpi")
+
+    # Split into the fields (meaning of C and s unknown, see issue list)
+    C, tray, dpi, s, remainder = re.split("[ §_]", name_short, maxsplit=4)
+
+    # Get the timestamp
+    timestamp = re.search(r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}", remainder).group()
+
+    sample_info = {"C": C,
+                   "tray": tray,
+                   "dpi": dpi,
+                   "s": s,
+                   "timestamp": timestamp}
     
-    # TO DO: check this function
-    
-    patterns = {"dpi": r"(\d+)\s*_?dpi",
-                "batch": r"(?:^|[_\s])(C\d+)(?=[_\s])",
-                "tray": r"tray\s*(\d+)",
-                "replicate": r"§(\d+)",
-                "timestamp": r"_(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})"}
-    out = {}
-    for key, pattern in patterns.items():
-        m = re.search(pattern, os.path.basename(filename), flags=re.IGNORECASE)
-        out[key] = m.group(1) if m else np.nan
-    for key in ["dpi", "tray", "replicate"]:
-        out[key] = int(out[key]) if isinstance(out[key], str) else np.nan
-    return out
+    return sample_info
 
 
 def find_lum_file(rgb_filename, dir_lum):
@@ -166,9 +168,16 @@ def get_transform(config4):
 
 def plant_table(image_name, labelmask, mask_green, mask_yellow, lum_results):
     """One row per tray position (always 16), with area, colour and luminescence stats."""
+
+    # Get metadata from filename
     meta = parse_sample_name(image_name)
+
+    # Get plant regionprops
     props = {p.label: p for p in sk.measure.regionprops(labelmask)}
     n_lbl = N_POSITIONS + 1
+    
+    # 
+    
     green_px = np.bincount(labelmask[mask_green], minlength=n_lbl)
     yellow_px = np.bincount(labelmask[mask_yellow], minlength=n_lbl)
 
