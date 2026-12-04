@@ -174,29 +174,35 @@ def plant_table(image_name, labelmask, position_names, mask_green, mask_yellow, 
 
     # Get plant regionprops
     props = {p.label: p for p in sk.measure.regionprops(labelmask)}
+        
+    # per-plant green and yellow total area
     n_lbl = max(position_names) + 1
-    
-    # 
-    
-    green_px = np.bincount(labelmask[mask_green], minlength=n_lbl)
-    yellow_px = np.bincount(labelmask[mask_yellow], minlength=n_lbl)
+    perplant_green_px = np.bincount(labelmask[mask_green], minlength=n_lbl)
+    perplant_yellow_px = np.bincount(labelmask[mask_yellow], minlength=n_lbl)
 
+    # Now go over the plants
     rows = []
     for lbl, position in position_names.items():
-        # Identification and plant/colour areas (0 for empty positions)
+        # lbl, position = 1, position_names[1]  # debug
+        
+        # Plant area properties (eg plant, yellow, green, position)
         prop = props.get(lbl)
-        area = int(prop.area) if prop else 0
+        plant_area = int(prop.area) if prop else 0
+        unclassified_area_px = plant_area - int(perplant_green_px[lbl]) - int(perplant_yellow_px[lbl])
+        yellow_pct = 100 * perplant_yellow_px[lbl] / plant_area if plant_area else np.nan
         row = {"image": image_name, **meta, "position": position, "label": lbl,
-               "plant_present": prop is not None, "plant_area_px": area,
-               "green_area_px": int(green_px[lbl]), "yellow_area_px": int(yellow_px[lbl]),
-               "unclassified_area_px": area - int(green_px[lbl]) - int(yellow_px[lbl]),
-               "yellow_pct": 100 * yellow_px[lbl] / area if area else np.nan,
+               "plant_present": prop is not None, 
+               "plant_area_px": plant_area,
+               "green_area_px": int(perplant_green_px[lbl]), 
+               "yellow_area_px": int(perplant_yellow_px[lbl]),
+               "unclassified_area_px": unclassified_area_px,
+               "yellow_pct": yellow_pct,
                "centroid_x": prop.centroid[1] if prop else np.nan,
                "centroid_y": prop.centroid[0] if prop else np.nan}
 
         # Luminescence stats (NaN when the plant is absent or there is no ES image)
         if lum_results is not None and prop is not None:
-            row.update(ara_lum.plant_lum_stats(lum_results, lbl, area))
+            row.update(ara_lum.plant_lum_stats(lum_results, lbl, plant_area))
         rows.append(row)
 
     plants_df = pd.DataFrame(rows)
