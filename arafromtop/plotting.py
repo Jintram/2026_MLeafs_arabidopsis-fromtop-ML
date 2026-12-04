@@ -1,14 +1,17 @@
 
-"""Plots for phase-4 postprocessing: per-image overview and per-plant detail."""
+"""Plots for phase-4 postprocessing: per-image overview and per-plant detail.
+
+Code written by Claude Opus 5.5 (Anthropic).
+"""
 
 ################################################################################
 # %% Libraries
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy.ndimage as ndi
 
-from matplotlib.colors import ListedColormap
 import skimage as sk
 
 ################################################################################
@@ -17,9 +20,10 @@ import skimage as sk
 COLOR_PLANT_CONTOUR = "white"
 COLOR_EXPANDED_ROI = "deepskyblue"   # expanded ROI used for luminescence assignment
 COLOR_SPOTS = "red"
-COLOR_YELLOW = (1.0, 0.85, 0.0)
-COLOR_GREEN = (0.1, 0.6, 0.1)
-COLOR_YELLOW_CONTOUR = "red"         # outline of yellow tissue in the per-plant plot
+COLOR_YELLOW = (1.0, 0.85, 0.0)      # bars with the yellow cutoffs, above the histograms
+COLOR_GREEN = (0.1, 0.6, 0.1)        # same, for green
+COLOR_YELLOW_CONTOUR = "red"         # outline of yellow tissue
+CROP_MARGIN = 30                     # margin around the plant in the per-plant plot (px)
 # image.composite_image=False: by default matplotlib merges all images in one axes
 # into a single image when saving a PDF; for the full-size RGB + overlay this
 # shifted the image relative to the contours
@@ -27,235 +31,281 @@ FIG_RC = {"font.size": 6, "font.family": "Arial", "image.composite_image": False
 TEXT_BBOX = dict(facecolor="black", edgecolor="none", boxstyle="square,pad=0.2", alpha=.5)
 
 
-def cmap_positions(n_positions, min_brightness=0.6, seed=0):
-    """Colormap with one fixed colour per tray position (index 0 = black)."""
-    rng = np.random.default_rng(seed)
+def get_cmap_positions(n_positions):
+    """Colormap with one fixed, bright colour per tray position (index 0 = black)."""
+
+    # Random colours between min_brightness and 1; fixed seed, so the same in each image
+    min_brightness = 0.6
+    rng = np.random.default_rng(seed=0)
     colors = np.zeros((n_positions + 1, 3))
     colors[1:] = rng.random((n_positions, 3)) * (1 - min_brightness) + min_brightness
-    cmap = ListedColormap(colors)
+
+    cmap = mpl.colors.ListedColormap(colors)
     return cmap
 
 ################################################################################
 # %% Drawing helpers
 
 
-def contour_labels(ax, labelmask, color, linewidth):
+def get_crop_slices(mask, margin):
+    """Bounding-box slices around a boolean mask, with a margin (within the image)."""
+
+    # Bounding box plus margin
+    rows, cols = np.nonzero(mask)
+    row_start, row_end = max(rows.min() - margin, 0), min(rows.max() + margin + 1, mask.shape[0])
+    col_start, col_end = max(cols.min() - margin, 0), min(cols.max() + margin + 1, mask.shape[1])
+
+    slices_crop = (slice(row_start, row_end), slice(col_start, col_end))
+    return slices_crop
+
+
+def draw_label_contours(ax, labelmask, color, linewidth):
     """Draw the outline of each label; contours are computed per bounding box (fast)."""
+
     for prop in sk.measure.regionprops(labelmask):
-        r0, c0, r1, c1 = prop.bbox
-        r0, c0 = max(r0 - 1, 0), max(c0 - 1, 0)
-        r1, c1 = min(r1 + 1, labelmask.shape[0]), min(c1 + 1, labelmask.shape[1])
-        sub = labelmask[r0:r1, c0:c1] == prop.label
-        ax.contour(np.arange(c0, c1), np.arange(r0, r1), sub, levels=[0.5],
+        # Crop to this label, with a 1 px margin so the outline is closed
+        mask_label = labelmask == prop.label
+        slices_crop = get_crop_slices(mask_label, margin=1)
+
+        # Draw at the original position in the image
+        rows, cols = [np.arange(s.start, s.stop) for s in slices_crop]
+        ax.contour(cols, rows, mask_label[slices_crop], levels=[0.5],
                    colors=color, linewidths=linewidth)
 
 
-def overlay_mask(ax, mask, color, alpha=0.8):
-    """Show a boolean mask as a coloured, semi-transparent layer."""
-    rgba = np.zeros(mask.shape + (4,))
-    rgba[mask] = (*color, alpha)
-    ax.imshow(rgba, interpolation="nearest")
-
-
-def show_lum(ax, lum_disp, vmax=None):
-    """Show background-subtracted luminescence (RGB frame); background is black."""
-    vmax = vmax or max(np.percentile(lum_disp[lum_disp > 0], 99.9) if (lum_disp > 0).any() else 1, 1)
-    ax.imshow(lum_disp, cmap="magma", vmin=0, vmax=vmax, interpolation="nearest")
-
-
-def label_positions(ax, labelmask, position_names, cmap):
+def draw_position_names(ax, labelmask, position_names, cmap):
     """Write the tray position (e.g. A1) at the top-left of each plant."""
+
     for prop in sk.measure.regionprops(labelmask):
-        ytop, xleft = prop.bbox[:2]
-        ax.text(xleft, ytop, position_names[prop.label], color=cmap(prop.label),
+        row_top, col_left = prop.bbox[:2]
+        ax.text(col_left, row_top, position_names[prop.label], color=cmap(prop.label),
                 fontsize=4, ha="center", va="center", bbox=TEXT_BBOX)
+
+
+def show_lum(ax, img_lum_aligned_bgcorr):
+    """Show background-subtracted luminescence (RGB frame); background is black."""
+
+    # Upper display limit: 99.9th percentile of the signal, at least 1
+    pixels_signal = img_lum_aligned_bgcorr[img_lum_aligned_bgcorr > 0]
+    if pixels_signal.size > 0:
+        vmax = max(np.percentile(pixels_signal, 99.9), 1)
+    else:
+        vmax = 1
+
+    ax.imshow(img_lum_aligned_bgcorr, cmap="magma", vmin=0, vmax=vmax, interpolation="nearest")
 
 ################################################################################
 # %% Per-image overview
 
 
 def plot_image_overview(title, img_bright, labelmask, labelmask_expanded, position_names,
-                        yellow_mask, lum_data, lum_disp, path_pdf, resolution):
-    """Save a 3-panel overview: RGB + ROIs, label mask, luminescence on grey RGB."""
+                        mask_yellow, lum_data, path_pdf, config4):
+    """Save a 3-panel overview: RGB + ROIs, label mask, luminescence."""
 
     # One colour per tray position
     max_label = max(position_names)
-    cmap = cmap_positions(max_label)
+    cmap = get_cmap_positions(max_label)
 
     with plt.rc_context(FIG_RC):
         fig, axs = plt.subplots(1, 3, figsize=(18 / 2.54, 8.5 / 2.54))
-        fig.suptitle(title)
 
-        # Panel 1: RGB with plant contours, expanded ROIs, yellow tissue (red) and labels
+        # Panel 1: RGB with plant contours, expanded ROIs, yellow tissue (on top) and names
         axs[0].imshow(img_bright)
-        contour_labels(axs[0], labelmask, COLOR_PLANT_CONTOUR, 0.05)
+        draw_label_contours(axs[0], labelmask, COLOR_PLANT_CONTOUR, linewidth=0.05)
         if lum_data is not None:
-            contour_labels(axs[0], labelmask_expanded, COLOR_EXPANDED_ROI, 0.05)
-        # Yellow outline after the plant outline (on top); per plant, for speed
-        contour_labels(axs[0], labelmask * yellow_mask, COLOR_YELLOW_CONTOUR, 0.05)
-        label_positions(axs[0], labelmask, position_names, cmap)
+            draw_label_contours(axs[0], labelmask_expanded, COLOR_EXPANDED_ROI, linewidth=0.05)
+        draw_label_contours(axs[0], labelmask * mask_yellow, COLOR_YELLOW_CONTOUR, linewidth=0.05)
+        draw_position_names(axs[0], labelmask, position_names, cmap)
 
         # Panel 2: label mask, colours fixed per tray position
         axs[1].imshow(labelmask, cmap=cmap, vmin=0, vmax=max_label, interpolation="nearest")
-        label_positions(axs[1], labelmask, position_names, cmap)
+        draw_position_names(axs[1], labelmask, position_names, cmap)
 
-        # Panel 3: luminescence (warped to the RGB frame) with the ROI contours
+        # Panel 3: luminescence with plant contours, expanded ROIs and all spots
         if lum_data is not None:
-            show_lum(axs[2], lum_disp)
-            contour_labels(axs[2], labelmask, COLOR_PLANT_CONTOUR, 0.05)
-            contour_labels(axs[2], labelmask_expanded, COLOR_EXPANDED_ROI, 0.05)
-            spot_mask_all = (lum_data["spot_lbl"] > 0) | (lum_data["spot_lbl_outside"] > 0)
-            axs[2].contour(spot_mask_all, levels=[0.5], colors=COLOR_SPOTS,
-                           linewidths=0.05)
+            mask_spots = (lum_data["spot_lbl"] > 0) | (lum_data["spot_lbl_outside"] > 0)
+            n_spots_unassigned = lum_data["spot_lbl_outside"].max()
+            show_lum(axs[2], lum_data["img_lum_aligned_bgcorr"])
+            draw_label_contours(axs[2], labelmask, COLOR_PLANT_CONTOUR, linewidth=0.05)
+            draw_label_contours(axs[2], labelmask_expanded, COLOR_EXPANDED_ROI, linewidth=0.05)
+            axs[2].contour(mask_spots, levels=[0.5], colors=COLOR_SPOTS, linewidths=0.05)
             fig.suptitle(f"{title}\nluminescence cutoff > {lum_data['cutoff']:.1f}, "
-                         f"unassigned spots: {lum_data['spot_lbl_outside'].max()}")
+                         f"unassigned spots: {n_spots_unassigned}")
         else:
             axs[2].set_title("no ES image")
+            fig.suptitle(title)
 
+        # Remove ticks
         for ax in axs:
             ax.set_xticks([]); ax.set_yticks([])
+
+        # Save
         fig.tight_layout()
-        fig.savefig(path_pdf, dpi=resolution)
+        fig.savefig(path_pdf, dpi=config4.resolution_overview)
         plt.close(fig)
 
 ################################################################################
 # %% Per-plant detail
 
 
-def crop_slices(mask, margin, shape):
-    """Bounding-box slices around a boolean mask, with a margin."""
-    rows, cols = np.nonzero(mask)
-    r0, r1 = max(rows.min() - margin, 0), min(rows.max() + margin + 1, shape[0])
-    c0, c1 = max(cols.min() - margin, 0), min(cols.max() + margin + 1, shape[1])
-    sl = (slice(r0, r1), slice(c0, c1))
-    return sl
-
-
-def hist_with_cutoffs(ax, values, cutoffs, xlabel, ranges=(), bins=100, xlim=None):
-    """Histogram of finite values with vertical lines at the cutoffs.
+def draw_histogram_with_cutoffs(ax, values, xlabel, xlim, cutoffs, ranges):
+    """Histogram with vertical lines at the cutoffs.
 
     `ranges` is a list of (low, high, color); each is drawn as a coloured bar above the
     histogram (stacked, one row per range), e.g. the values accepted as green / yellow.
     """
-    values = values[np.isfinite(values)]
-    ax.hist(values, bins=bins, range=xlim, color="0.4")
-    for c in cutoffs:
-        ax.axvline(c, color="k", linestyle="--", linewidth=0.5)
+
+    # Histogram and cutoffs
+    ax.hist(values, bins=100, range=xlim, color="0.4")
+    for cutoff in cutoffs:
+        ax.axvline(cutoff, color="k", linestyle="--", linewidth=0.5)
 
     # Bars above the axes: x in data units, y in axes fraction
     for idx, (low, high, color) in enumerate(ranges):
         ax.hlines(y=1.06 + 0.1 * idx, xmin=low, xmax=high, colors=[color], linewidth=2,
                   transform=ax.get_xaxis_transform(), clip_on=False)
 
+    # Labels
     ax.set_xlabel(xlabel, labelpad=1)
     ax.set_yticks([])
 
 
-def plot_plant_detail(title, plant_label, img_bright, img_rgb, labelmask, labelmask_expanded,
-                      mask_yellow, color_params, lum_data, lum_disp, plant_row, path_pdf,
-                      resolution, margin=30):
+def draw_color_histograms(fig, gridspec_panel, pixels_rgb, plant_row, config4):
+    """Histograms of R, G, B, hue and saturation of the plant pixels, with the HSV cutoffs."""
+
+    # Three histograms below each other
+    gridspec_hists = gridspec_panel.subgridspec(3, 1, hspace=0.9)
+    axs = [fig.add_subplot(gridspec_hists[idx]) for idx in range(3)]
+
+    # R, G, B, with the areas per colour class as title
+    for idx, color in enumerate(["red", "green", "blue"]):
+        axs[0].hist(pixels_rgb[:, idx], bins=64, range=(0, 255),
+                    histtype="step", color=color, linewidth=0.6)
+    axs[0].set_xlabel("R, G, B", labelpad=1)
+    axs[0].set_yticks([])
+    axs[0].set_title(f"green {plant_row['green_area_px']} px, "
+                     f"yellow {plant_row['yellow_area_px']} px, "
+                     f"unclassified {plant_row['unclassified_area_px']} px")
+
+    # Convert to HSV
+    pixels_hsv = sk.color.rgb2hsv(pixels_rgb)
+        # N x 3 (this plant's pixels), all channels 0..1
+
+    # Hue (cutoffs as a set, as yellow and green share a limit)
+    draw_histogram_with_cutoffs(
+        axs[1], pixels_hsv[:, 0] * 360, xlabel="hue (deg)", xlim=(0, 180),
+        cutoffs={*config4.yellow_hue_range, *config4.green_hue_range},
+        ranges=[(*config4.yellow_hue_range, COLOR_YELLOW),
+                (*config4.green_hue_range, COLOR_GREEN)])
+
+    # Saturation
+    draw_histogram_with_cutoffs(
+        axs[2], pixels_hsv[:, 1], xlabel="saturation", xlim=(0, 1),
+        cutoffs=[config4.yellow_min_saturation, config4.green_min_saturation],
+        ranges=[(config4.yellow_min_saturation, 1, COLOR_YELLOW),
+                (config4.green_min_saturation, 1, COLOR_GREEN)])
+
+
+def draw_lum_statistics(fig, gridspec_panel, pixels_lum, pixels_spot_lbl, cutoff, plant_row):
+    """Histogram of the raw ES values in the expanded ROI, and the luminescence statistics."""
+
+    # Histogram above, text below
+    gridspec_rows = gridspec_panel.subgridspec(2, 1, hspace=0.5)
+    ax_hist = fig.add_subplot(gridspec_rows[0])
+    ax_text = fig.add_subplot(gridspec_rows[1])
+
+    # Histogram (one bin per ES value) with the cutoff
+    bins = np.arange(pixels_lum.min(), pixels_lum.max() + 2) - 0.5
+    ax_hist.hist(pixels_lum, bins=bins, color="0.4", log=True)
+    ax_hist.axvline(cutoff, color="k", linestyle="--", linewidth=0.5)
+    ax_hist.set_xlabel("raw ES value in expanded ROI (| = spot medians)", labelpad=1)
+
+    # Median per spot
+    spot_ids = np.unique(pixels_spot_lbl[pixels_spot_lbl > 0])
+    medians = ndi.median(pixels_lum, pixels_spot_lbl, spot_ids)
+    ax_hist.plot(medians, np.ones(len(medians)), "|", color=COLOR_SPOTS, markersize=6)
+
+    # Statistics as text, one per line (floats with 4 digits)
+    list_stats = ["nr_spots", "spot_area_px", "spot_area_pct", "spots_max_median",
+                  "spots_min_median", "spots_max_mean", "spots_min_mean",
+                  "spots_allpixels_median", "spots_allpixels_mean", "largest_spot_area_px",
+                  "smallest_spot_area_px", "lum_max", "lum_integrated"]
+    list_lines = []
+    for stat in list_stats:
+        if isinstance(plant_row[stat], float):
+            list_lines.append(f"{stat}: {plant_row[stat]:.4g}")
+        else:
+            list_lines.append(f"{stat}: {plant_row[stat]}")
+    ax_text.text(0, 1, "\n".join(list_lines), va="top", family="monospace", fontsize=4.5)
+    ax_text.axis("off")
+
+
+def plot_plant_detail(title, img_bright, img_rgb, labelmask, labelmask_expanded, mask_yellow,
+                      lum_data, plant_row, path_pdf, config4):
     """Save a 4-panel per-plant figure: RGB / luminescence crops (top), statistics (bottom).
 
-    `color_params` holds the HSV cutoffs (config4.color_params()), drawn in the histograms.
+    `plant_row` is the row of this plant in plants_df (see `measure_plants`).
     """
 
     # Crop around the expanded ROI
-    roi_mask = labelmask_expanded == plant_label
-    sl = crop_slices(roi_mask, margin, labelmask.shape)
-    plant_mask = labelmask == plant_label
-    plant_crop = plant_mask[sl].astype(int)
+    lbl_plant = plant_row["label"]
+    slices_crop = get_crop_slices(labelmask_expanded == lbl_plant, CROP_MARGIN)
+
+    # Masks of this plant, cropped
+    mask_plant = labelmask[slices_crop] == lbl_plant
+    mask_plant_expanded = labelmask_expanded[slices_crop] == lbl_plant
+    mask_plant_yellow = mask_yellow[slices_crop] & mask_plant
+        # plt.imshow(mask_plant)
 
     with plt.rc_context(FIG_RC):
         fig = plt.figure(figsize=(16 / 2.54, 16 / 2.54))
-        gs = fig.add_gridspec(2, 2, height_ratios=[1.2, 1])
+        gridspec_fig = fig.add_gridspec(2, 2, height_ratios=[1.2, 1])
         fig.suptitle(f"{title} — {plant_row['position']}")
 
-        # Top left: RGB crop with plant contour, yellow tissue (red outline), expanded ROI
-        ax = fig.add_subplot(gs[0, 0])
-        ax.imshow(img_bright[sl])
-        ax.contour(plant_crop, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
+        # Top left: RGB with plant contour, expanded ROI and yellow tissue (on top)
+        ax_rgb = fig.add_subplot(gridspec_fig[0, 0])
+        ax_rgb.imshow(img_bright[slices_crop])
+        ax_rgb.contour(mask_plant, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
         if lum_data is not None:
-            ax.contour(roi_mask[sl], levels=[0.5], colors=COLOR_EXPANDED_ROI, linewidths=0.3)
-        # Yellow outline last, so it lies on top of the plant outline
-        ax.contour(mask_yellow[sl] & plant_mask[sl], levels=[0.5], colors=COLOR_YELLOW_CONTOUR,
-                   linewidths=0.3)
-        ax.set_title("RGB, yellow tissue (red)")
-        ax.set_xticks([]); ax.set_yticks([])
+            ax_rgb.contour(mask_plant_expanded, levels=[0.5], colors=COLOR_EXPANDED_ROI,
+                           linewidths=0.3)
+        ax_rgb.contour(mask_plant_yellow, levels=[0.5], colors=COLOR_YELLOW_CONTOUR,
+                       linewidths=0.3)
+        ax_rgb.set_title("RGB, yellow tissue (red)")
+        ax_rgb.set_xticks([]); ax_rgb.set_yticks([])
 
-        # Top right: luminescence crop with spots (ids) of this plant
-        ax = fig.add_subplot(gs[0, 1])
+        # Bottom left: colour histograms of the plant pixels
+        pixels_rgb = img_rgb[slices_crop][mask_plant]
+        draw_color_histograms(fig, gridspec_fig[1, 0], pixels_rgb, plant_row, config4)
+
+        # Right: luminescence (if available)
+        ax_lum = fig.add_subplot(gridspec_fig[0, 1])
+        ax_lum.set_xticks([]); ax_lum.set_yticks([])
         if lum_data is not None:
             # Spots of this plant (spots are split at ROI boundaries, so all in its ROI)
-            spot_ids = np.unique(lum_data["spot_lbl"][roi_mask])
-            spot_ids = spot_ids[spot_ids > 0]
-            spot_crop = lum_data["spot_lbl"][sl]
-            show_lum(ax, lum_disp[sl])
-            ax.contour(plant_crop, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
-            ax.contour(roi_mask[sl], levels=[0.5], colors=COLOR_EXPANDED_ROI, linewidths=0.3)
-            ax.contour(np.isin(spot_crop, spot_ids), levels=[0.5], colors=COLOR_SPOTS,
-                       linewidths=0.3)
-            spot_crop_plant = np.where(np.isin(spot_crop, spot_ids), spot_crop, 0)
-            for prop in sk.measure.regionprops(spot_crop_plant):
-                ax.text(prop.centroid[1], prop.centroid[0], str(prop.label), color="cyan",
-                        fontsize=3, ha="left", va="bottom")
-            ax.set_title("luminescence (background-subtracted)")
+            spot_lbl_plant = lum_data["spot_lbl"][slices_crop] * mask_plant_expanded
+
+            # Top right: luminescence with plant contour, expanded ROI and spots
+            show_lum(ax_lum, lum_data["img_lum_aligned_bgcorr"][slices_crop])
+            ax_lum.contour(mask_plant, levels=[0.5], colors=COLOR_PLANT_CONTOUR, linewidths=0.3)
+            ax_lum.contour(mask_plant_expanded, levels=[0.5], colors=COLOR_EXPANDED_ROI,
+                           linewidths=0.3)
+            ax_lum.contour(spot_lbl_plant > 0, levels=[0.5], colors=COLOR_SPOTS, linewidths=0.3)
+            ax_lum.set_title("luminescence (background-subtracted)")
+
+            # Write the spot ids next to the spots
+            for prop in sk.measure.regionprops(spot_lbl_plant):
+                ax_lum.text(prop.centroid[1], prop.centroid[0], str(prop.label), color="cyan",
+                            fontsize=3, ha="left", va="bottom")
+
+            # Bottom right: histogram and statistics of the pixels in the expanded ROI
+            pixels_lum = lum_data["img_lum_aligned"][slices_crop][mask_plant_expanded]
+            pixels_spot_lbl = spot_lbl_plant[mask_plant_expanded]
+            draw_lum_statistics(fig, gridspec_fig[1, 1], pixels_lum, pixels_spot_lbl,
+                                lum_data["cutoff"], plant_row)
         else:
-            ax.set_title("no ES image")
-        ax.set_xticks([]); ax.set_yticks([])
+            ax_lum.set_title("no ES image")
 
-        # Bottom left: colour features of the plant pixels, with the cutoffs
-        gs_bl = gs[1, 0].subgridspec(3, 1, hspace=0.9)
-        ax = fig.add_subplot(gs_bl[0])
-        for i, c in enumerate(["red", "green", "blue"]):
-            ax.hist(img_rgb[..., i][sl][plant_mask[sl]], bins=64, range=(0, 255),
-                    histtype="step", color=c, linewidth=0.6)
-        ax.set_xlabel("R, G, B", labelpad=1); ax.set_yticks([])
-        ax.set_title(f"green {plant_row['green_area_px']} px, yellow {plant_row['yellow_area_px']} px, "
-                     f"unclassified {plant_row['unclassified_area_px']} px")
-
-        # Hue and saturation of the plant pixels in the crop, with the cutoffs
-        pixels_hsv = sk.color.rgb2hsv(img_rgb[plant_mask])
-            # N x 3 (this plant's pixels), all channels 0..1
-        hue = pixels_hsv[:, 0] * 360
-        saturation = pixels_hsv[:, 1]
-        cutoffs_hue = sorted({*color_params["yellow_hue_range"],
-                              *color_params["green_hue_range"]})
-        cutoffs_saturation = [color_params["green_min_saturation"],
-                              color_params["yellow_min_saturation"]]
-
-        # Ranges accepted as yellow / green, shown as bars above the histograms
-        ranges_hue = [(*color_params["yellow_hue_range"], COLOR_YELLOW),
-                      (*color_params["green_hue_range"], COLOR_GREEN)]
-        ranges_saturation = [(color_params["yellow_min_saturation"], 1, COLOR_YELLOW),
-                             (color_params["green_min_saturation"], 1, COLOR_GREEN)]
-
-        # Draw the hue and saturation histograms
-        ax = fig.add_subplot(gs_bl[1])
-        hist_with_cutoffs(ax, hue, cutoffs_hue, "hue (deg)", ranges=ranges_hue,
-                          xlim=(0, 180))
-        ax = fig.add_subplot(gs_bl[2])
-        hist_with_cutoffs(ax, saturation, cutoffs_saturation, "saturation",
-                          ranges=ranges_saturation, xlim=(0, 1))
-
-        # Bottom right: ES intensity in the expanded ROI, cutoff, spot medians, stats
-        gs_br = gs[1, 1].subgridspec(2, 1, hspace=0.5)
-        ax = fig.add_subplot(gs_br[0])
-        if lum_data is not None:
-            vals = lum_data["img_lum_aligned"][roi_mask]
-            ax.hist(vals, bins=np.arange(vals.min(), vals.max() + 2) - 0.5, color="0.4", log=True)
-            ax.axvline(lum_data["cutoff"], color="k", linestyle="--", linewidth=0.5)
-            medians = ndi.median(vals, lum_data["spot_lbl"][roi_mask], spot_ids)
-            ax.plot(medians, np.ones(len(medians)), "|", color=COLOR_SPOTS, markersize=6)
-            ax.set_xlabel("raw ES value in expanded ROI (| = spot medians)", labelpad=1)
-        ax_txt = fig.add_subplot(gs_br[1]); ax_txt.axis("off")
-        if lum_data is not None:
-            keys = ["nr_spots", "spot_area_px", "spot_area_pct", "spots_max_median",
-                    "spots_min_median", "spots_max_mean", "spots_min_mean",
-                    "spots_allpixels_median", "spots_allpixels_mean", "largest_spot_area_px",
-                    "smallest_spot_area_px", "lum_max", "lum_integrated"]
-            txt = "\n".join(f"{k}: {plant_row[k]:.4g}" if isinstance(plant_row[k], float)
-                            else f"{k}: {plant_row[k]}" for k in keys)
-            ax_txt.text(0, 1, txt, va="top", family="monospace", fontsize=4.5)
-
-        fig.savefig(path_pdf, dpi=resolution)
+        # Save
+        fig.savefig(path_pdf, dpi=config4.resolution_plant)
         plt.close(fig)

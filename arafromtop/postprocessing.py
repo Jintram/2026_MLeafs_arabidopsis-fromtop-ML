@@ -88,12 +88,6 @@ class Phase4Config:
         path_resolved = str(path if os.path.isabs(path) else REPO_ROOT / path)
         return path_resolved
 
-    def color_params(self):
-        keys = ["yellow_hue_range", "green_hue_range", "yellow_min_saturation",
-                "green_min_saturation", "min_value", "morph_size"]
-        params = {k: getattr(self, k) for k in keys}
-        return params
-
 ################################################################################
 # %% Files and names
 
@@ -270,9 +264,8 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
         lum_data = ara_lum.process_luminescence(
             path_lum, labelmask_expanded, matrix_lum_to_rgb, config4)
         image_lum_stats = ara_lum.measure_image_lum(lum_data)
-        img_lum_aligned_bgcorr = lum_data["img_lum_aligned_bgcorr"]
     else:
-        lum_data, img_lum_aligned_bgcorr = None, None
+        lum_data = None
         image_lum_stats = {"lum_available": False}
         
     # Compile per-plant information
@@ -314,8 +307,8 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
         # Overview plot of the analyzed image
         ara_plot.plot_image_overview(
             image_name, img_bright, labelmask, labelmask_expanded,
-            position_names, mask_yellow, lum_data, img_lum_aligned_bgcorr,
-            out_base + "_overview.pdf", config4.resolution_overview
+            position_names, mask_yellow, lum_data,
+            out_base + "_overview.pdf", config4
             )
         
     if config4.save_plant_pdfs:
@@ -326,12 +319,11 @@ def process_single_file(relpath_segfile, config4, seedmask_positions, position_n
 
         # Generate plots
         for _, plant_row in plants_df[plants_df["plant_present"]].iterrows():
-            ara_plot.plot_plant_detail(image_name, plant_row["label"], img_bright, img_rgb,
-                                       labelmask, labelmask_expanded, mask_yellow,
-                                       config4.color_params(), lum_data,
-                                       img_lum_aligned_bgcorr, plant_row,
-                                       os.path.join(dir_plants, f"{plant_row['position']}.pdf"),
-                                       resolution=config4.resolution_plant)
+            path_pdf = os.path.join(dir_plants, f"{plant_row['position']}.pdf")
+            ara_plot.plot_plant_detail(
+                image_name, img_bright, img_rgb, labelmask, labelmask_expanded,
+                mask_yellow, lum_data, plant_row, path_pdf, config4
+                )
 
     return plants_df, row_image_summary
 
