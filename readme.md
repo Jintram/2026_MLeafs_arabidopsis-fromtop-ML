@@ -121,5 +121,5 @@ The settings used for phase 4 are saved in `postprocessed/config_used.json`.
 ## To do
 
 - **Training data**: organize the annotated images.
-- **Network**: train again, with a better learning rate schedule (as in the Arabidopsis root project). And journal the training process.
+- **Network**: train again, with a better learning rate schedule (as in the [root length](https://github.com/Jintram/2025_Root-length) project). And journal the training process.
 - **Model file**: put it online in a more appropriate database than SURFdrive.
