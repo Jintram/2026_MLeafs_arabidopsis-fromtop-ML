@@ -5,7 +5,7 @@ Labels corresponding to positions are assigned based on watershed with seeds
 corresponding to pot positions, and mask is cleaned up by connecting 
 neighboring regions and removing small parts.
 
-Logic designed by human author (legacy/pipelineclean_phase4_postprocessing_exploratory.py);
+Logic designed by human author (dev/legacy/pipelineclean_phase4_postprocessing_exploratory.py);
 code written by Claude Opus 5.5 (Anthropic), reviewed and edited by human author.
 """
 

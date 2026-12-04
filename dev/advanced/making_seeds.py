@@ -1,6 +1,6 @@
 
 """
-Initial mask was made using `advanced/comparing_images_napari.py`.
+Initial mask was made using `dev/advanced/comparing_images_napari.py`.
 """
 
 
@@ -17,7 +17,7 @@ from skimage.morphology import dilation, disk
 
 # %%
 
-mask_seeds = np.load("legacy/plant_seed_mask.npz")["lbls"]
+mask_seeds = np.load("dev/legacy/plant_seed_mask.npz")["lbls"]
 plt.imshow(mask_seeds)
 
 # %%

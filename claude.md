@@ -3,16 +3,16 @@
 
 - Purpose: segment Arabidopsis rosettes (top view, 4×4 trays, LemnaTec) from RGB with a U-Net (Cheeky-cells), then quantify per plant: area, green/yellow tissue, bacterial luminescence (ES camera).
 - Phases 1–3 (annotate/train/segment): `pipelineclean_phase{1,2,3}_*.py`, using `cheeky_cells` orchestrators. Phase 4 (postprocessing): package `arafromtop/` + runner `pipelineclean_phase4_postprocessing.py`.
-- `legacy/` and `dev/` hold prototypes and old files kept for reference; not imported. `advanced/` holds helper scripts (e.g. `making_seeds.py`).
+- `dev/` holds prototypes and old files kept for reference (old files in `dev/legacy/`); not imported. `dev/advanced/` and `dev/helpers/` hold helper scripts (e.g. `making_seeds.py`).
 - Data live outside the repo (`~/Data_UVA/2026_02_araplants_highthroughput/`). RGB is 4112×3008 RGBA; ES is 2048×2048 8-bit grey (R=G=B); pairs are matched by `TopRGB` ↔ `TopES` in the filename.
 - `*_seg.npz`: key `img_pred_lbls` (0 bg, 1 soil, 2 plant); don't load `prepr_info` (object array).
-- `calibration_data/seedmask_positions.png` (8-bit grey, editable in Fiji): labels 1..16 = fixed tray positions, named A1..D4 in `seedmask_positions.csv` (old `.npz` in `legacy/`).
+- `calibration_data/seedmask_positions.png` (8-bit grey, editable in Fiji): labels 1..16 = fixed tray positions, named A1..D4 in `seedmask_positions.csv` (old `.npz` in `dev/legacy/`).
 - ES PNGs are display exports (floor 2, clipped, gamma tag, no raw data) → background = mode per image.
 - Registration: projective ES→RGB transform from the 44-dot sheet in `calibration_data/`. Background/cutoff from the raw ES image; then warp the ES image once into the RGB frame (nearest neighbour, `order=0`) and do everything else there.
 - Luminescent spots are split at the borders of the expanded plant ROIs; spots (or parts) outside them count as unassigned.
 - Green/yellow tissue: HSV cutoffs from the config, applied within the plant mask (`ara_col.classify_hsv`).
-- The old tool `../../_Forks_n_External/Digital_phenotyper_arabidopsis/` is illustrative only; its outputs are summarised in `notes/digital_phenotyper_outputs_claude.md`.
-- Log issues found in code/data concisely in `notes/claude_issue_list.md`; progress notes are in `journal/readme.md`.
+- The old tool `../../_Forks_n_External/Digital_phenotyper_arabidopsis/` is illustrative only; its outputs are summarised in `journal/notes/digital_phenotyper_outputs_claude.md`.
+- Log issues found in code/data concisely in `journal/notes/claude_issue_list.md`; progress notes are in `journal/readme.md`.
 
 ### Coding preferences
 
@@ -69,7 +69,7 @@ if really appropriate. Such paragraphs are headed by a comment explaining the
 logic.
 - Paragraphs may be a single line; every paragraph, also inside try/except or loops, gets
 its own comment. Keep comments short and about *what* happens; put implementation
-details and caveats in docstrings, `notes/` or the issue list.
+details and caveats in docstrings, `journal/notes/` or the issue list.
 - For calls with several parameters, use keyword arguments, one or a few per line. Larger
 dicts: one entry per line.
 - Keep lines preferably under 100 characters.

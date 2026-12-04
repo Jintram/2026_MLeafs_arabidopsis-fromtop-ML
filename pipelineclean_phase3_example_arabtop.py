@@ -42,7 +42,7 @@ pp.set_global_fontsize(8)
 
 # Now initialize a configuration
 config3 = o3.Phase3Config(
-    outputdirectory = OUTPUT_DIR,
+    segmentation_dir = OUTPUT_DIR,
     nr_classes = 3,
     nr_channels_input = 3, # (input is rgb, so 3 channels)
     model_checkpoint_to_load = CURRENT_MODEL,

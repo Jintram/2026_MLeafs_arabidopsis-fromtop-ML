@@ -26,3 +26,5 @@
 - [Filenames] Meaning of `C01`/`C02` (condition? batch?) and `§001` (probably a shot counter/retake) is unknown → stored as-is in the fields `C` and `s`; ask the users. C02 was imaged one week after C01 at each dpi, so a C01/C02 difference could also be a timing effect.
 - [`postprocessing.py`] `parse_sample_name` only handles names like `14_DPI_C01 tray3 14dpi§001_…`; older names without a C part (`14dpi Tray7§001_…`) give an error.
 - [Segmentation] 21 DPI C01 tray6, plant D4: a pale rectangular object (tag?) touching the leaves is partly segmented as plant, and partly classified as yellow → area and yellow % too high. Check other plants for the same.
+- [`pipelineclean_phase3_example_arabtop.py`] Uses `outputdirectory`, but the installed `cheeky_cells` has renamed this `Phase3Config` field to `segmentation_dir` → the runner gives an error. (Fixed, also in `cli_phase3_segmentation.py`.)
+- [`pipelineclean_phase1_…`, `pipelineclean_phase2_…` (both)] Same problem: `outputdirectory` is now `training_dir` in the installed `cheeky_cells`; phase 2 also uses `lr_schedule_step_len`, which no longer exists → these runners give an error.
